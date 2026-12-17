@@ -7,8 +7,6 @@ dist-ssr/
 .vite/
 
 # Secrets. Keep the template.
-.env
-.env.*
 !.env.example
 
 # TypeScript
@@ -26,7 +24,7 @@ coverage/
 
 # Local editor and OS files
 .idea/
-.vscode/
 .DS_Store
 Thumbs.db
 *.local
+config.bat

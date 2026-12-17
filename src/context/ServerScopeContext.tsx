@@ -9,9 +9,12 @@ import {
 } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
+  fetchVoiceServers,
   filterCallsByScope,
-  scopeLabel,
+  scopeLabel as labelForScope,
+  setVoiceServers,
   type ServerScope,
+  type VoiceServerConfig,
 } from "../lib/servers";
 import type { VoiceCall } from "../lib/supabase";
 import { computeKpis, useCalls } from "../hooks/useCalls";
@@ -21,20 +24,23 @@ export { computeKpis };
 const STORAGE_KEY = "voice-dashboard-scope";
 
 function loadScopeFromStorage(): ServerScope {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (raw === "all" || raw === "chandra" || raw === "shashank" || raw === "inbound") return raw;
-  return "chandra";
+  const raw = localStorage.getItem(STORAGE_KEY)?.trim();
+  return raw || "all";
 }
 
 function parseScopeParam(value: string | null): ServerScope | null {
-  if (value === "all" || value === "chandra" || value === "shashank" || value === "inbound") return value;
-  return null;
+  const raw = value?.trim();
+  return raw || null;
 }
 
 type ServerScopeContextValue = {
   scope: ServerScope;
   setScope: (scope: ServerScope) => void;
   scopeLabel: string;
+  servers: VoiceServerConfig[];
+  serversLoading: boolean;
+  serversError: string | null;
+  refreshServers: () => Promise<void>;
 };
 
 const ServerScopeContext = createContext<ServerScopeContextValue | null>(null);
@@ -46,6 +52,28 @@ export function ServerScopeProvider({ children }: { children: ReactNode }) {
   const [scope, setScopeState] = useState<ServerScope>(
     () => paramScope ?? loadScopeFromStorage()
   );
+  const [servers, setServers] = useState<VoiceServerConfig[]>([]);
+  const [serversLoading, setServersLoading] = useState(true);
+  const [serversError, setServersError] = useState<string | null>(null);
+
+  setVoiceServers(servers);
+
+  const refreshServers = useCallback(async () => {
+    try {
+      const list = await fetchVoiceServers();
+      setVoiceServers(list);
+      setServers(list);
+      setServersError(list.length ? null : "No servers returned by /api/servers");
+    } catch (err) {
+      setServersError(err instanceof Error ? err.message : "Could not load servers");
+    } finally {
+      setServersLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshServers();
+  }, [refreshServers]);
 
   useEffect(() => {
     if (paramScope && paramScope !== scope) {
@@ -69,13 +97,26 @@ export function ServerScopeProvider({ children }: { children: ReactNode }) {
     [setSearchParams]
   );
 
+  useEffect(() => {
+    if (serversLoading || servers.length === 0) return;
+    if (scope === "all" || servers.some((s) => s.id === scope)) return;
+    setScope(servers[0].id);
+  }, [servers, serversLoading, scope, setScope]);
+
   const value = useMemo(
     () => ({
       scope,
       setScope,
-      scopeLabel: scopeLabel(scope),
+      scopeLabel:
+        serversLoading && servers.length === 0
+          ? "Loading servers…"
+          : labelForScope(scope, servers),
+      servers,
+      serversLoading,
+      serversError,
+      refreshServers,
     }),
-    [scope, setScope]
+    [scope, setScope, servers, serversLoading, serversError, refreshServers]
   );
 
   return (
@@ -92,11 +133,11 @@ export function useServerScope(): ServerScopeContextValue {
 }
 
 export function useScopedCalls(days: number) {
-  const { scope } = useServerScope();
+  const { scope, servers } = useServerScope();
   const result = useCalls(days);
   const calls = useMemo(
-    () => filterCallsByScope(result.calls, scope),
-    [result.calls, scope]
+    () => filterCallsByScope(result.calls, scope, servers),
+    [result.calls, scope, servers]
   );
   return { ...result, calls, scope };
 }

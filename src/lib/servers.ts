@@ -1,114 +1,167 @@
+import { voiceApiHeaders } from "./voiceApi";
 import type { VoiceCall } from "./supabase";
 
-export type VoiceServerId = "chandra" | "shashank" | "inbound";
-export type ServerScope = "all" | VoiceServerId;
+/** "all" or a server id returned by GET /api/servers. */
+export type ServerScope = string;
 
 export type VoiceServerConfig = {
-  id: VoiceServerId;
+  id: string;
   label: string;
   agentSlug: string;
   apiUrl: string;
   supportsDialout: boolean;
+  direction: string;
 };
 
+let currentServers: VoiceServerConfig[] = [];
+
+/** Latest list from the registry. Updated by ServerScopeProvider before children render. */
+export function setVoiceServers(servers: VoiceServerConfig[]): void {
+  currentServers = servers;
+}
+
+export function getVoiceServers(): VoiceServerConfig[] {
+  return currentServers;
+}
+
 function envUrl(key: string): string {
-  const v = import.meta.env[key] as string | undefined;
-  return (v ?? "").trim().replace(/\/$/, "");
+  const value = import.meta.env[key] as string | undefined;
+  return value?.trim().replace(/\/$/, "") ?? "";
 }
 
-/** Public HTTPS (ngrok/Cloudflare) or local base URL — from dashboard/.env only, not hardcoded. */
-export function chandraApiUrl(): string {
-  return envUrl("VITE_CHANDRA_API_URL") || envUrl("VITE_VOICE_API_URL");
+/** The one voice process that serves GET /api/servers. */
+export function registryApiUrl(): string {
+  return envUrl("VITE_VOICE_API_URL") || envUrl("VITE_CHANDRA_API_URL");
 }
 
-export function shashankApiUrl(): string {
-  return envUrl("VITE_SHASHANK_API_URL");
+function asBool(value: unknown, fallback: boolean): boolean {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "string") {
+    const raw = value.trim().toLowerCase();
+    if (raw === "true" || raw === "1" || raw === "yes" || raw === "on") return true;
+    if (raw === "false" || raw === "0" || raw === "no" || raw === "off") return false;
+  }
+  return fallback;
 }
 
-export function inboundApiUrl(): string {
-  return envUrl("VITE_INBOUND_API_URL");
+function normalizeServer(raw: unknown): VoiceServerConfig | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  const id = String(row.id ?? row.agent_slug ?? row.agentSlug ?? "").trim();
+  if (!id) return null;
+  const agentSlug = String(row.agent_slug ?? row.agentSlug ?? row.slug ?? id).trim() || id;
+  const label = String(row.label ?? row.name ?? id).trim() || id;
+  const direction = String(row.direction ?? "outbound").trim().toLowerCase() || "outbound";
+  const apiUrl = String(row.api_url ?? row.apiUrl ?? "")
+    .trim()
+    .replace(/\/$/, "");
+  const supportsDialout = asBool(
+    row.supports_dialout ?? row.supportsDialout,
+    direction !== "inbound"
+  );
+  return { id, label, agentSlug, apiUrl, supportsDialout, direction };
 }
 
-/** Chandra = ensue-voice outbound. Shashank = voice-agent-poc. Inbound = ensue-voice inbound. */
-export const VOICE_SERVERS: VoiceServerConfig[] = [
-  {
-    id: "chandra",
-    label: "Chandra-server",
-    agentSlug: "chandra-server",
-    apiUrl: chandraApiUrl(),
-    supportsDialout: true,
-  },
-  {
-    id: "shashank",
-    label: "Shashank-server",
-    agentSlug: "alex-sales",
-    apiUrl: shashankApiUrl(),
-    supportsDialout: true,
-  },
-  {
-    id: "inbound",
-    label: "Inbound-TollFree",
-    agentSlug: "inbound-server",
-    apiUrl: inboundApiUrl(),
-    supportsDialout: false,
-  },
-];
-
-export const SCOPE_OPTIONS: { id: ServerScope; label: string }[] = [
-  { id: "all", label: "All servers" },
-  { id: "chandra", label: "Chandra-server" },
-  { id: "shashank", label: "Shashank-server" },
-  { id: "inbound", label: "Inbound-TollFree" },
-];
-
-export function serverById(id: VoiceServerId): VoiceServerConfig {
-  return VOICE_SERVERS.find((s) => s.id === id) ?? VOICE_SERVERS[0];
+export async function fetchVoiceServers(): Promise<VoiceServerConfig[]> {
+  const base = registryApiUrl();
+  if (!base) {
+    throw new Error("Set VITE_VOICE_API_URL to the voice server that serves /api/servers");
+  }
+  const res = await fetch(`${base}/api/servers`, { headers: voiceApiHeaders() });
+  if (!res.ok) {
+    throw new Error(`GET /api/servers failed (${res.status})`);
+  }
+  const data = (await res.json().catch(() => ({}))) as { servers?: unknown };
+  const rows = Array.isArray(data.servers) ? data.servers : [];
+  const servers: VoiceServerConfig[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const server = normalizeServer(row);
+    if (!server || seen.has(server.id)) continue;
+    seen.add(server.id);
+    servers.push(server);
+  }
+  return servers;
 }
 
-export function scopeLabel(scope: ServerScope): string {
-  return SCOPE_OPTIONS.find((o) => o.id === scope)?.label ?? scope;
+export function serverById(
+  id: string,
+  servers: VoiceServerConfig[] = getVoiceServers()
+): VoiceServerConfig | null {
+  return servers.find((s) => s.id === id) ?? null;
 }
 
-const SHASHANK_SLUGS = new Set(["alex-sales", "shashank-server"]);
-const INBOUND_SLUGS = new Set(["inbound-server"]);
+export function scopeLabel(scope: ServerScope, servers: VoiceServerConfig[] = getVoiceServers()): string {
+  if (scope === "all") return "All servers";
+  return servers.find((s) => s.id === scope)?.label ?? scope;
+}
 
-export function callMatchesScope(call: VoiceCall, scope: ServerScope): boolean {
+export function callMatchesScope(
+  call: VoiceCall,
+  scope: ServerScope,
+  servers: VoiceServerConfig[] = getVoiceServers()
+): boolean {
   if (scope === "all") return true;
-  const slug = call.voice_agents?.slug;
-  if (scope === "chandra") return slug === "chandra-server";
-  if (scope === "inbound") return (slug != null && INBOUND_SLUGS.has(slug)) || call.direction === "inbound";
-  return slug != null && SHASHANK_SLUGS.has(slug);
+  const server = servers.find((s) => s.id === scope);
+  if (!server) return false;
+  const slug = call.voice_agents?.slug ?? "";
+  if (slug && (slug === server.agentSlug || slug === server.id)) return true;
+  if (server.direction === "inbound" && call.direction === "inbound" && !slug) return true;
+  return false;
 }
 
-export function filterCallsByScope(calls: VoiceCall[], scope: ServerScope): VoiceCall[] {
-  return calls.filter((c) => callMatchesScope(c, scope));
+export function filterCallsByScope(
+  calls: VoiceCall[],
+  scope: ServerScope,
+  servers: VoiceServerConfig[] = getVoiceServers()
+): VoiceCall[] {
+  if (scope === "all") return calls;
+  return calls.filter((c) => callMatchesScope(c, scope, servers));
 }
 
-export function apiBaseForAgentSlug(slug: string | null | undefined): string {
-  const match = VOICE_SERVERS.find((s) => s.agentSlug === slug);
+export function apiBaseForAgentSlug(
+  slug: string | null | undefined,
+  servers: VoiceServerConfig[] = getVoiceServers()
+): string {
+  if (!slug) {
+    const dialable = servers.find((s) => s.supportsDialout && s.apiUrl);
+    return dialable?.apiUrl || servers.find((s) => s.apiUrl)?.apiUrl || registryApiUrl();
+  }
+  const match = servers.find((s) => s.agentSlug === slug || s.id === slug);
   if (match?.apiUrl) return match.apiUrl;
-  if (slug === "chandra-server") return chandraApiUrl();
-  if (slug && INBOUND_SLUGS.has(slug)) return inboundApiUrl();
-  return shashankApiUrl();
+  return registryApiUrl();
 }
 
-export function isInboundCall(call: VoiceCall): boolean {
+export function isInboundCall(
+  call: VoiceCall,
+  servers: VoiceServerConfig[] = getVoiceServers()
+): boolean {
   if (call.direction === "inbound") return true;
   const slug = call.voice_agents?.slug;
-  return slug != null && INBOUND_SLUGS.has(slug);
+  if (!slug) return false;
+  return servers.some(
+    (s) => s.direction === "inbound" && (s.agentSlug === slug || s.id === slug)
+  );
 }
 
-export function displayCallPhone(call: VoiceCall): string {
-  if (isInboundCall(call)) {
-    return call.from_number || call.to_number || "—";
+export function displayCallPhone(
+  call: VoiceCall,
+  servers: VoiceServerConfig[] = getVoiceServers()
+): string {
+  if (isInboundCall(call, servers)) {
+    return call.from_number?.trim() || call.to_number?.trim() || "Unknown";
   }
-  return call.to_number || call.from_number || "—";
+  return call.to_number?.trim() || call.from_number?.trim() || "Unknown";
 }
 
-export function displayAgentName(call: VoiceCall): string {
-  if (call.voice_agents?.name) return call.voice_agents.name;
+export function displayAgentName(
+  call: VoiceCall,
+  servers: VoiceServerConfig[] = getVoiceServers()
+): string {
   const slug = call.voice_agents?.slug;
-  const match = VOICE_SERVERS.find((s) => s.agentSlug === slug);
-  if (match) return match.label;
-  return slug ?? "Agent";
+  const match = slug
+    ? servers.find((s) => s.agentSlug === slug || s.id === slug)
+    : undefined;
+  if (match?.label) return match.label;
+  return call.voice_agents?.name?.trim() || "—";
 }

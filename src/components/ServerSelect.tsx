@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { IconChevronDown, IconInfo } from "../lib/icons";
 import { useServerScope } from "../context/ServerScopeContext";
 import { useServerHealthInfo } from "../hooks/useServerHealth";
-import { SCOPE_OPTIONS, VOICE_SERVERS, type ServerScope, type VoiceServerId } from "../lib/servers";
+import type { ServerScope } from "../lib/servers";
 import { ServerInfoModal } from "./ServerInfoModal";
 
 function StatusDot({ online }: { online: boolean | null }) {
@@ -16,20 +16,20 @@ function StatusDot({ online }: { online: boolean | null }) {
 }
 
 export function ServerSelect() {
-  const { scope, setScope, scopeLabel } = useServerScope();
+  const { scope, setScope, scopeLabel, servers, serversLoading, serversError } = useServerScope();
   const { entries, refresh, refreshing } = useServerHealthInfo();
   const [open, setOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
 
-  const anyOnline = VOICE_SERVERS.some((s) => entries[s.id]?.status === "online");
-  const triggerOnline =
-    scope === "all" ? anyOnline : entries[scope as VoiceServerId]?.status === "online";
-  const activeVersion =
-    scope === "all"
-      ? entries.chandra?.version ?? null
-      : entries[scope as VoiceServerId]?.version ?? null;
+  const anyOnline = servers.some((s) => entries[s.id]?.status === "online");
+  const triggerOnline = scope === "all" ? anyOnline : entries[scope]?.status === "online";
+  const activeVersion = scope === "all" ? null : entries[scope]?.version ?? null;
+  const options: { id: ServerScope; label: string }[] = [
+    { id: "all", label: "All servers" },
+    ...servers.map((s) => ({ id: s.id, label: s.label })),
+  ];
 
   useEffect(() => {
     function onDoc(e: MouseEvent) {
@@ -78,11 +78,15 @@ export function ServerSelect() {
             aria-labelledby="server-select-trigger"
             className="absolute right-0 z-50 mt-1 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-600 dark:bg-slate-800"
           >
-            {SCOPE_OPTIONS.map((opt) => {
-              const online =
-                opt.id === "all" ? anyOnline : entries[opt.id as VoiceServerId]?.status === "online";
-              const ver =
-                opt.id === "all" ? null : entries[opt.id as VoiceServerId]?.version ?? null;
+            {serversError ? (
+              <li className="px-3 py-2.5 text-xs text-rose-700 dark:text-rose-300">{serversError}</li>
+            ) : null}
+            {serversLoading && servers.length === 0 ? (
+              <li className="px-3 py-2.5 text-xs text-slate-500 dark:text-slate-400">Loading servers…</li>
+            ) : null}
+            {options.map((opt) => {
+              const online = opt.id === "all" ? anyOnline : entries[opt.id]?.status === "online";
+              const ver = opt.id === "all" ? null : entries[opt.id]?.version ?? null;
               return (
                 <li key={opt.id} role="option" aria-selected={scope === opt.id}>
                   <button

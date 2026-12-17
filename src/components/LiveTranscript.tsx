@@ -17,7 +17,6 @@ function TranscriptSystemMessage({ children }: { children: ReactNode }) {
 
 import { useServerScope } from "../context/ServerScopeContext";
 import { useServerHealth } from "../hooks/useServerHealth";
-import type { VoiceServerId } from "../lib/servers";
 
 const MAX_RINGING_AGE_MS = 3 * 60 * 1000; // 3 minutes
 const MAX_CONNECTED_AGE_MS = 8 * 60 * 1000; // drop abandoned "connected" rows
@@ -37,8 +36,7 @@ function isActiveLiveCall(call: VoiceCall, nowMs: number): boolean {
 export function LiveTranscript({ calls }: { calls: VoiceCall[] }) {
   const { scope } = useServerScope();
   const health = useServerHealth();
-  const serverOffline =
-    scope !== "all" && health[scope as VoiceServerId] === "offline";
+  const serverOffline = scope !== "all" && health[scope] === "offline";
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 10_000);

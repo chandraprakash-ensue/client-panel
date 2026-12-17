@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { VOICE_SERVERS, type ServerScope, type VoiceServerId } from "../lib/servers";
+import { useServerScope } from "../context/ServerScopeContext";
+import type { ServerScope } from "../lib/servers";
 import type { ServerHealthEntry } from "../hooks/useServerHealth";
 import { formatDateTime } from "../lib/format";
 import { IconRefresh, IconX } from "../lib/icons";
@@ -8,7 +9,7 @@ type Props = {
   open: boolean;
   onClose: () => void;
   scope: ServerScope;
-  entries: Record<VoiceServerId, ServerHealthEntry>;
+  entries: Record<string, ServerHealthEntry>;
   refreshing: boolean;
   onRefresh: () => void;
 };
@@ -79,15 +80,14 @@ export function ServerInfoModal({
   refreshing,
   onRefresh,
 }: Props) {
-  const [selectedId, setSelectedId] = useState<VoiceServerId>(
-    scope === "all" ? "chandra" : scope
-  );
+  const { servers, serversError } = useServerScope();
+  const [selectedId, setSelectedId] = useState<string>(scope === "all" ? "" : scope);
 
   useEffect(() => {
-    if (open) {
-      setSelectedId(scope === "all" ? "chandra" : scope);
-    }
-  }, [open, scope]);
+    if (!open) return;
+    const fallback = servers[0]?.id ?? "";
+    setSelectedId(scope === "all" || !servers.some((s) => s.id === scope) ? fallback : scope);
+  }, [open, scope, servers]);
 
   useEffect(() => {
     if (!open) return;
@@ -100,7 +100,42 @@ export function ServerInfoModal({
 
   if (!open) return null;
 
-  const server = VOICE_SERVERS.find((s) => s.id === selectedId) ?? VOICE_SERVERS[0];
+  const server = servers.find((s) => s.id === selectedId) ?? servers[0];
+  if (!server) {
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="server-info-title"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 id="server-info-title" className="text-base font-semibold text-slate-900 dark:text-white">
+                Server Deployment Details
+              </h2>
+              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                {serversError ?? "No servers loaded yet."}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close server details"
+              className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+            >
+              <IconX className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const entry = entries[server.id];
   const details = entry?.details;
   const online = entry?.status === "online";
@@ -147,7 +182,7 @@ export function ServerInfoModal({
         </div>
 
         <div className="flex gap-1.5 border-b border-slate-200 bg-slate-50 px-5 py-2.5 dark:border-slate-700 dark:bg-slate-800/40">
-          {VOICE_SERVERS.map((s) => {
+          {servers.map((s) => {
             const st = entries[s.id]?.status;
             const active = s.id === selectedId;
             return (
@@ -191,7 +226,7 @@ export function ServerInfoModal({
                 ) : null}
               </div>
               <p className="mt-1 truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                {server.apiUrl || "No API URL configured in dashboard/.env"}
+                {server.apiUrl || "This server did not report an apiUrl"}
               </p>
             </div>
             {details ? (
@@ -206,7 +241,7 @@ export function ServerInfoModal({
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 dark:border-rose-800 dark:bg-rose-950/30 dark:text-rose-200">
               {server.apiUrl
                 ? `Could not reach ${server.apiUrl}/health. Make sure the server container and tunnel are running.`
-                : `No API URL is configured for ${server.label}.`}
+                : `${server.label} did not report an apiUrl.`}
             </div>
           ) : !details ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">

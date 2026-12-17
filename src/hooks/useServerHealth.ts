@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { useServerScope } from "../context/ServerScopeContext";
 import { voiceApiHeaders } from "../lib/voiceApi";
-import { VOICE_SERVERS, type VoiceServerId } from "../lib/servers";
 
 export type HealthStatus = "online" | "offline" | "checking";
 
@@ -85,31 +85,27 @@ type HealthPayload = {
   details?: ServerDetails;
 };
 
-function initialEntries(): Record<VoiceServerId, ServerHealthEntry> {
-  return Object.fromEntries(
-    VOICE_SERVERS.map((s) => [
-      s.id,
-      {
-        status: "checking" as HealthStatus,
-        version: null,
-        updatedAt: null,
-        startedAt: null,
-        dashboardSync: null,
-        details: null,
-      },
-    ])
-  ) as Record<VoiceServerId, ServerHealthEntry>;
+function emptyEntry(): ServerHealthEntry {
+  return {
+    status: "checking",
+    version: null,
+    updatedAt: null,
+    startedAt: null,
+    dashboardSync: null,
+    details: null,
+  };
 }
 
 export function useServerHealthInfo() {
-  const [entries, setEntries] = useState<Record<VoiceServerId, ServerHealthEntry>>(initialEntries);
+  const { servers } = useServerScope();
+  const [entries, setEntries] = useState<Record<string, ServerHealthEntry>>({});
   const [refreshing, setRefreshing] = useState(false);
 
   const checkAll = useCallback(async () => {
     setRefreshing(true);
     try {
       await Promise.all(
-        VOICE_SERVERS.map(async (server) => {
+        servers.map(async (server) => {
           if (!server.apiUrl) {
             setEntries((prev) => ({
               ...prev,
@@ -162,7 +158,17 @@ export function useServerHealthInfo() {
     } finally {
       setRefreshing(false);
     }
-  }, []);
+  }, [servers]);
+
+  useEffect(() => {
+    setEntries((prev) => {
+      const next: Record<string, ServerHealthEntry> = {};
+      for (const server of servers) {
+        next[server.id] = prev[server.id] ?? emptyEntry();
+      }
+      return next;
+    });
+  }, [servers]);
 
   useEffect(() => {
     void checkAll();
@@ -173,9 +179,10 @@ export function useServerHealthInfo() {
   return { entries, refresh: checkAll, refreshing };
 }
 
-export function useServerHealth(): Record<VoiceServerId, HealthStatus> {
+export function useServerHealth(): Record<string, HealthStatus> {
+  const { servers } = useServerScope();
   const { entries } = useServerHealthInfo();
   return Object.fromEntries(
-    VOICE_SERVERS.map((s) => [s.id, entries[s.id]?.status ?? "checking"])
-  ) as Record<VoiceServerId, HealthStatus>;
+    servers.map((s) => [s.id, entries[s.id]?.status ?? "checking"])
+  );
 }

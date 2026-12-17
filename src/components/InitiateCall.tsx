@@ -5,7 +5,7 @@ import { dialoutHeaders, voiceApiHeaders } from "../lib/voiceApi";
 import { e164Error, parseBulkCsv } from "../lib/validation";
 
 export function InitiateCall({ onStarted }: { onStarted?: () => void }) {
-  const { scope } = useServerScope();
+  const { scope, servers } = useServerScope();
   const [mode, setMode] = useState<"single" | "bulk">("single");
   const [phone, setPhone] = useState("");
   const [customerName, setCustomerName] = useState("");
@@ -13,20 +13,13 @@ export function InitiateCall({ onStarted }: { onStarted?: () => void }) {
   const [bulkText, setBulkText] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const isServerScope = scope === "chandra" || scope === "shashank" || scope === "inbound";
-  const server = isServerScope ? serverById(scope) : null;
+  const server = scope === "all" ? null : serverById(scope, servers);
   const canDial = Boolean(server?.supportsDialout);
 
   useEffect(() => {
     if (!server?.apiUrl) {
-      if (server && isServerScope) {
-        const envName =
-          server.id === "chandra"
-            ? "VITE_CHANDRA_API_URL"
-            : server.id === "inbound"
-              ? "VITE_INBOUND_API_URL"
-              : "VITE_SHASHANK_API_URL";
-        console.warn(`[InitiateCall] Missing API URL for ${server.id}. Set ${envName} in dashboard/.env`);
+      if (server) {
+        console.warn(`[InitiateCall] ${server.label} did not report an apiUrl from /api/servers`);
       }
       return;
     }
@@ -37,7 +30,7 @@ export function InitiateCall({ onStarted }: { onStarted?: () => void }) {
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (cancelled || (scope !== "chandra" && scope !== "inbound") || !data || data.dashboard_sync) return;
+        if (cancelled || !data || data.dashboard_sync) return;
         const err = data.dashboard_sync_detail?.error;
         const detail = typeof err === "string" ? err : "dashboard_sync is false";
         console.warn(`[InitiateCall] ${server.label} dashboard Supabase sync:`, detail);
@@ -50,7 +43,7 @@ export function InitiateCall({ onStarted }: { onStarted?: () => void }) {
     return () => {
       cancelled = true;
     };
-  }, [isServerScope, scope, server?.apiUrl, server?.id, server?.label]);
+  }, [scope, server?.apiUrl, server?.label, server]);
   const phoneError = phone.trim() ? e164Error(phone) : null;
 
   const bulkPreview = useMemo(() => parseBulkCsv(bulkText), [bulkText]);
@@ -125,21 +118,25 @@ export function InitiateCall({ onStarted }: { onStarted?: () => void }) {
         </div>
       </div>
 
-      {scope === "inbound" ? (
+      {server && !server.supportsDialout ? (
         <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100">
-          <strong>Inbound-TollFree</strong> only handles incoming calls routed from Twilio (
+          <strong>{server.label}</strong> only handles incoming calls routed from Twilio (
           <code className="text-xs">POST /twilio/inbound</code>). Outbound dialing is disabled on this server.
         </p>
       ) : !canDial ? (
         <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-          Select <strong>Chandra-server</strong> or <strong>Shashank-server</strong> in the navbar to
-          place a call. &quot;All servers&quot; is for viewing logs only.
+          Select a server in the navbar to place a call. &quot;All servers&quot; is for viewing logs only.
         </p>
       ) : (
         <>
           <p className="mb-4 text-xs text-slate-500 dark:text-slate-400">
             Target: <span className="font-semibold text-slate-800 dark:text-slate-200">{server!.label}</span>
           </p>
+          {missingApiUrl ? (
+            <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+              {server!.label} did not report an apiUrl, so dial-out is unavailable.
+            </p>
+          ) : null}
         </>
       )}
 
