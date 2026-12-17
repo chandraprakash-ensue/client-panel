@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Vite build output
+dist/
+dist-ssr/
+.vite/
+
+# Secrets. Keep the template.
+.env
+.env.*
+!.env.example
+
+# TypeScript
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Test and coverage
+coverage/
+
+# Local editor and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.local
