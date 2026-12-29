@@ -14,12 +14,8 @@ import type {
   RegisterRequest,
 } from "@/lib/authTypes";
 
-export const authApi = createApi({
-  reducerPath: "authApi",
-  tagTypes: ["Agent", "AdminTenant", "Call"],
-  baseQuery: fetchBaseQuery({
+const requestApi = fetchBaseQuery({
     baseUrl: authApiV1Base() || "/",
-    credentials: "include",
     prepareHeaders(headers, { endpoint, arg }) {
       const requestUrl = typeof arg === "string" ? arg : arg.url;
       if (authRequestUsesCookieSession(endpoint, requestUrl)) {
@@ -31,10 +27,19 @@ export const authApi = createApi({
       }
       headers.set("Content-Type", "application/json");
       // Needed when calling ngrok-hosted auth APIs directly (non-proxied).
-      headers.set("ngrok-skip-browser-warning", "1");
+      if (/\.ngrok[-.]/i.test(authApiV1Base())) headers.set("ngrok-skip-browser-warning", "1");
       return headers;
     },
-  }),
+});
+
+export const authApi = createApi({
+  reducerPath: "authApi",
+  tagTypes: ["Agent", "AdminTenant", "Call", "WalletPricing"],
+  baseQuery: (arg: string | import("@reduxjs/toolkit/query").FetchArgs, api, extraOptions) => {
+    const request = typeof arg === "string" ? {url: arg} : arg;
+    const credentials = authRequestUsesCookieSession(api.endpoint, request.url) ? "include" : "omit";
+    return requestApi({...request, credentials}, api, extraOptions);
+  },
   endpoints: (builder) => ({
     login: builder.mutation<AuthApiResponse, LoginRequest>({
       query: (body) => ({

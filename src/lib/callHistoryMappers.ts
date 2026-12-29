@@ -7,8 +7,14 @@ import { demoTenantBusinessId, type Agent, type Call } from "./voiceDemo";
 export function mapApiStatusToUi(apiStatus: string | undefined): Call["status"] {
   const s = (apiStatus ?? "").toUpperCase();
   if (s === "COMPLETED") return "Completed";
-  if (s === "RINGING" || s === "QUEUED") return "Ringing";
-  if (s === "CONNECTED" || s === "IN_PROGRESS") return "In progress";
+  if (s === "QUEUED") return "Queued";
+  if (s === "RINGING") return "Ringing";
+  if (s === "CONNECTED") return "Connected";
+  if (s === "IN_PROGRESS") return "In progress";
+  if (s === "BUSY") return "Busy";
+  if (s === "FAILED") return "Failed";
+  if (s === "CANCELED") return "Canceled";
+  if (s === "NOT_CONNECTED") return "Not connected";
   return "No answer";
 }
 
@@ -17,7 +23,19 @@ export function mapUiStatusFilterToApi(uiLabel: string): CallStatus | undefined 
     case "Completed":
       return "COMPLETED";
     case "In progress":
+      return "IN_PROGRESS";
+    case "Connected":
       return "CONNECTED";
+    case "Queued":
+      return "QUEUED";
+    case "Busy":
+      return "BUSY";
+    case "Failed":
+      return "FAILED";
+    case "Canceled":
+      return "CANCELED";
+    case "Not connected":
+      return "NOT_CONNECTED";
     case "Ringing":
       return "RINGING";
     case "No answer":

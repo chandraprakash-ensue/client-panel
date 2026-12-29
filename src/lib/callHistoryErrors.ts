@@ -7,6 +7,7 @@ export function getCallApiErrorMessage(error: unknown): string {
       return e.data.detail?.trim() || e.data.title?.trim() || "Request failed.";
     }
     if (e.status === 401) return "Sign in again to view call history.";
+    if (e.status === 402) return "Insufficient available credit. Check your wallet balance.";
     if (e.status === 403) return "You do not have access to these calls.";
     if (e.status === 404) return "Call not found.";
     if (e.status === 409) {

@@ -72,9 +72,9 @@ export type CallSummary = {
   connectedCalls: number;
   failedCalls: number;
   totalDurationSeconds: number;
-  averageDurationSeconds: number;
-  averageResponseSeconds: number;
-  averageRouteMs: number;
+  averageDurationSeconds: number | null;
+  averageResponseSeconds: number | null;
+  averageRouteMs: number | null;
 };
 
 export type CallSummaryParams = Omit<CallListParams, "page" | "size">;

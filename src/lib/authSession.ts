@@ -88,8 +88,7 @@ function pickToken(body: AuthApiResponse): string | null {
     body.token ??
     body.data?.accessToken ??
     body.data?.token ??
-    body.data?.refreshToken ??
-    body.refreshToken ??
+
     null
   );
 }

@@ -6,6 +6,8 @@ export type AgentLifecycleStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 export type AgentApiStatus = AgentLifecycleStatus | "PAUSED" | string;
 
 export type AgentSettings = {
+  provider?: "ELEVENLABS";
+  voiceId?: string;
   language?: string;
   [key: string]: unknown;
 };
@@ -26,6 +28,7 @@ export type AgentRecord = {
   /** API may return a JSON string or an object depending on version. */
   settings: AgentSettings | string;
   status: AgentApiStatus;
+  outboundReady: boolean;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -102,7 +105,7 @@ export function agentSettingsLanguage(settings: AgentSettings | string): string 
       return settings.trim() || "—";
     }
   }
-  return settings.language?.trim() || "—";
+  return settings?.language?.trim() || "—";
 }
 
 export function formatAgentApiStatus(status: AgentApiStatus): string {
@@ -183,7 +186,7 @@ export function agentRecordToAgent(record: AgentRecord): Agent {
   return mapAgentRecordToAgent(record, {
     slug: slugFromAgentTitle(record.title, record.agentId),
     purpose: "",
-    language: formatApiLanguageDisplay(langCode),
+    language: langCode === "hi" ? "Hindi" : langCode === "en" ? "English" : formatApiLanguageDisplay(langCode),
   });
 }
 

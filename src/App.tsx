@@ -5,6 +5,7 @@ import { AuthProvider } from "./context/AuthContext";
 import { ServerScopeProvider } from "./context/ServerScopeContext";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
+import { WalletSettingsPage } from "./voice-platform/WalletSettingsPage";
 import {
   VoicePlatformAccounts,
   VoicePlatformTenantAgents,
@@ -44,6 +45,7 @@ export default function App() {
                 <Route path="accounts" element={<VoicePlatformAccounts />} />
                 <Route path="accounts/:tenantId/agents" element={<VoicePlatformTenantAgents />} />
                 <Route path="plans" element={<VoicePlatformPlans />} />
+                <Route path="wallet-settings" element={<WalletSettingsPage />} />
               </Route>
               <Route path="plan" element={<VoicePlatformPlans tenant />} />
               <Route path="agents" element={<VoicePlatformAgents />} />

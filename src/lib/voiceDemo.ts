@@ -11,7 +11,7 @@ export type Call = {
   response: number;
   latency: number;
   direction: "Inbound" | "Outbound";
-  status: "Completed" | "No answer" | "In progress" | "Ringing";
+  status: "Completed" | "No answer" | "In progress" | "Ringing" | "Busy" | "Failed" | "Canceled" | "Queued" | "Connected" | "Not connected";
   customer?: string;
   company?: string;
   recordingPath?: string | null;

@@ -20,7 +20,7 @@ type Props = {
   adminTenantId?: string;
 };
 
-function mapApiLineToSupabaseLine(line: TranscriptLineResponse): TranscriptLine {
+export function mapApiLineToTranscript(line: TranscriptLineResponse): TranscriptLine {
   return {
     id: line.id,
     call_id: line.callId,
@@ -84,7 +84,7 @@ function VpStoredTranscriptApi({
   );
 
   const lines = useMemo(
-    () => (apiResult.data ?? []).map(mapApiLineToSupabaseLine),
+    () => (apiResult.data ?? []).map(mapApiLineToTranscript),
     [apiResult.data],
   );
   const display = transcriptLinesForUi(lines);

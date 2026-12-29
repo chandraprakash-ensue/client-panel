@@ -54,6 +54,7 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
   const [mode, setMode] = useState<"single" | "bulk">("single");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const [phone, setPhone] = useState("");
   const [customer, setCustomer] = useState("");
   const [company, setCompany] = useState("");
@@ -62,10 +63,10 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
 
   const { data: agentsPage, isLoading: agentsLoading } = useListMyAgentsQuery(
     { page: 0, size: 100 },
-    { skip: !liveAuth },
+    { skip: !liveAuth, refetchOnMountOrArgChange: true },
   );
   const publishedAgents = useMemo(
-    () => (agentsPage?.content ?? []).filter((a) => a.status === "PUBLISHED"),
+    () => (agentsPage?.content ?? []).filter((a) => a.status === "PUBLISHED" && a.outboundReady),
     [agentsPage?.content],
   );
   const agentOptions = useMemo(
@@ -78,9 +79,8 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
   );
 
   useEffect(() => {
-    if (!liveAuth || agentId) return;
-    const first = publishedAgents[0]?.agentId;
-    if (first) setAgentId(first);
+    if (!liveAuth || publishedAgents.some(a => a.agentId === agentId)) return;
+    setAgentId(publishedAgents[0]?.agentId ?? "");
   }, [liveAuth, agentId, publishedAgents]);
 
   const [initiateCall] = useInitiateCallMutation();
@@ -163,6 +163,8 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
       setError("Select a published voice agent.");
       return;
     }
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     try {
       if (mode === "single") {
@@ -205,6 +207,7 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
             : "Dial-out failed.",
       );
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -245,7 +248,7 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
           </FieldLabel>
         ) : null}
         <div className="flex w-full rounded-lg bg-[#edf2f3] p-1" role="group" aria-label="Call mode">
-          {(["single", "bulk"] as const).map((item) => (
+          {(liveAuth ? ["single"] as const : ["single", "bulk"] as const).map((item) => (
             <button
               type="button"
               key={item}
@@ -334,7 +337,7 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
         ) : null}
         {needsPublishedAgent ? (
           <FieldAlert>
-            Publish at least one agent under{" "}
+            Publish an agent with a valid ElevenLabs voice and outbound route under{" "}
             <Link to="/agents" className="font-semibold underline-offset-2 hover:underline">
               Agents
             </Link>{" "}

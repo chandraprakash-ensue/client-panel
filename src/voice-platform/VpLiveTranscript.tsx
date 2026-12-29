@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Radio } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -10,7 +10,9 @@ import { supabase, type TranscriptLine, type VoiceCall } from "../lib/supabase";
 import { authServiceConfigured } from "../lib/authApiConfig";
 import { cn } from "../lib/utils";
 import { VpSelect } from "./VpSelect";
-import { voiceDataConfigured } from "./voiceBindings";
+import { useGetCallTranscriptLinesQuery } from "../store/callsApi";
+import { mapApiLineToTranscript } from "./VpStoredTranscript";
+import type { Call } from "../lib/voiceDemo";
 import { muted, panel } from "./ui";
 
 const MAX_RINGING_AGE_MS = 3 * 60 * 1000;
@@ -36,6 +38,7 @@ function displayPhone(call: VoiceCall): string {
 
 export function VpLiveTranscript({
   voiceCalls,
+  apiCalls,
   selectedId,
   onSelectId,
   agentLabel,
@@ -43,6 +46,7 @@ export function VpLiveTranscript({
   canLinkToInitiate = false,
 }: {
   voiceCalls: VoiceCall[];
+  apiCalls?: Call[];
   selectedId: string;
   onSelectId: (id: string) => void;
   agentLabel: (call: VoiceCall) => string;
@@ -60,13 +64,31 @@ export function VpLiveTranscript({
     return () => window.clearInterval(id);
   }, []);
 
-  const liveCalls = voiceCalls.filter((c) => isActiveLiveCall(c, nowMs));
+  const liveCalls = apiCalls
+    ? apiCalls.map(c => ({
+        id: c.id, status: c.status, phone: c.phone, name: c.agentDisplayName,
+        started_at: new Date(c.time).toISOString(),
+      }))
+    : voiceCalls.filter(c => isActiveLiveCall(c, nowMs)).map(c => ({
+        id: c.id, status: c.status === "connected" ? "Connected" : "Ringing",
+        phone: displayPhone(c), name: agentLabel(c), started_at: c.started_at,
+      }));
   const call = liveCalls.find((c) => c.id === selectedId) ?? liveCalls[0];
-  const [lines, setLines] = useState<TranscriptLine[]>([]);
+  const [legacyLines, setLines] = useState<TranscriptLine[]>([]);
+  const transcript = useGetCallTranscriptLinesQuery(
+    {callId: call?.id ?? "", limit: 100},
+    {skip: !apiCalls || !call, pollingInterval: 2000, skipPollingIfUnfocused: true},
+  );
+  const javaMode = apiCalls !== undefined;
+  const lines = useMemo(
+    () => javaMode ? transcript.currentData?.map(mapApiLineToTranscript) ?? [] : legacyLines,
+    [javaMode, transcript.currentData, legacyLines],
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (authServiceConfigured()) return;
     if (!call) {
       setLines([]);
       return;
@@ -111,10 +133,9 @@ export function VpLiveTranscript({
   }, [lines, call?.id]);
 
   const displayLines = transcriptLinesForUi(lines);
-  const ringing = call?.status === "in_progress";
+
   const showInitiateLink = canPlaceCall && canLinkToInitiate && !initiateCallOnPage;
-  const showTelemetryNote =
-    authServiceConfigured() && !voiceDataConfigured() && !liveCalls.length;
+
 
   return (
     <section
@@ -144,11 +165,7 @@ export function VpLiveTranscript({
             <p className={`${muted} max-w-xs`}>
               Live transcript appears when a call is ringing or connected.
             </p>
-            {showTelemetryNote ? (
-              <p className={`${muted} max-w-sm text-xs`}>
-                Live transcript requires workspace telemetry configuration in this environment.
-              </p>
-            ) : null}
+
             {initiateCallOnPage && canPlaceCall ? (
               <p className="max-w-xs text-sm text-[#526371]">
                 Start an outbound call in the panel beside this card to stream the transcript here.
@@ -180,16 +197,16 @@ export function VpLiveTranscript({
                 onValueChange={onSelectId}
                 options={liveCalls.map((c) => ({
                   value: c.id,
-                  label: `${agentLabel(c)} · ${displayPhone(c)}`,
+                  label: `${c.name} · ${c.phone}`,
                 }))}
               />
             ) : null}
             {call ? (
               <>
                 <div className="mt-3 flex shrink-0 flex-col gap-1 rounded-lg bg-[#f4f7f8] px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
-                  <span className="vp-break-anywhere text-sm font-medium">{agentLabel(call)}</span>
+                  <span className="vp-break-anywhere text-sm font-medium">{call.name} · {call.phone}</span>
                   <span className="shrink-0 text-xs font-medium text-[#22624b]">
-                    {ringing ? "Ringing" : "On call"} · {formatClockElapsed(call.started_at)}
+                    {call.status} · {formatClockElapsed(call.started_at)}
                   </span>
                 </div>
                 <div
@@ -199,7 +216,7 @@ export function VpLiveTranscript({
                   role="log"
                   aria-label="Live call transcript"
                 >
-                  {displayLines.length ? (
+                  {transcript.isError ? <p role="alert">Live transcript unavailable.</p> : displayLines.length ? (
                     displayLines.map((line) => (
                       <TranscriptMessage key={line.id} line={line} variant="voice" />
                     ))

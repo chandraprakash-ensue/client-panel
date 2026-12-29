@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -28,7 +29,10 @@ import {
   useLogoutAuthMutation,
   useRefreshAuthMutation,
   useRegisterMutation,
+  authApi,
 } from "../store/authApi";
+import { useDispatch } from "react-redux";
+
 
 type AuthContextValue = {
   user: SessionUser | null;
@@ -44,6 +48,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loginMutation] = useLoginMutation();
   const [registerMutation] = useRegisterMutation();
   const [refreshAuth] = useRefreshAuthMutation();
+  const dispatch = useDispatch();
+  const initialRefresh = useRef<Promise<import("../lib/authTypes").AuthRefreshResponse> | null>(null);
   const [logoutAuth] = useLogoutAuthMutation();
   const [fetchAuthMe] = useLazyGetAuthMeQuery();
 
@@ -56,7 +62,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const fallbackEmail = getStoredSession()?.email ?? "";
 
       try {
-        const refreshed = await refreshAuth().unwrap();
+        // StrictMode replays mount effects. Share the rotation so the cookie is used once.
+        initialRefresh.current ??= refreshAuth().unwrap();
+        const refreshed = await initialRefresh.current;
         if (cancelled) return;
         const next = applyRefreshResponse(refreshed, fallbackEmail);
         setUser(next);
@@ -91,6 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         const body = await loginMutation({ email: email.trim(), password }).unwrap();
+        dispatch(authApi.util.resetApiState());
         const next = applyAuthResponse(body, email);
         setUser(next);
         return next;
@@ -98,7 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error(authErrorMessage(err));
       }
     },
-    [loginMutation]
+    [loginMutation, dispatch]
   );
 
   const signup = useCallback(
@@ -136,7 +145,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     clearAuthCredentials();
     setUser(null);
-  }, [logoutAuth]);
+    dispatch(authApi.util.resetApiState());
+  }, [logoutAuth, dispatch]);
 
   const value = useMemo(
     () => ({ user, login, signup, logout }),

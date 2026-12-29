@@ -35,6 +35,8 @@ import {
   VP_TOUR_DASHBOARD_PATH,
 } from "../lib/onboardingTour";
 import { InitiateCallCard } from "./InitiateCallCard";
+import { TenantWallet, formatWalletAmount } from "./WalletSettingsPage";
+import { useWalletBalanceQuery } from "../store/walletApi";
 import { VpDataError } from "./VpDataError";
 import { authServiceConfigured } from "../lib/authApiConfig";
 import type { AdminTenant } from "../lib/adminTypes";
@@ -56,7 +58,7 @@ import {
   formatAgentApiStatus,
   formatApiLanguageDisplay,
   getAgentApiErrorMessage,
-  languageLabelToApiCode,
+  type AgentSettings,
   mapAgentRecordToAgent,
   nextAgentStatusForToggle,
 } from "../lib/agentTypes";
@@ -91,6 +93,7 @@ import {
   useLazyGetCallRecordingPlaybackQuery,
   useListCallRecordingsQuery,
   useListCallsQuery,
+  useGetCallsSummaryQuery,
 } from "../store/callsApi";
 import {
   useLazyGetAdminTenantCallRecordingPlaybackQuery,
@@ -118,7 +121,7 @@ import {
   Building2, Check, ChevronLeft, ChevronRight, CircleHelp,
   Clock3, CreditCard, Ellipsis, FileAudio, GripVertical, Headphones, House, Languages, LayoutDashboard, Menu, PanelLeftClose,
   Phone, PhoneCall, Play, Plus, Radio, Search, Settings, Sparkles, Timer, Trash2, X, Zap,
-  type LucideIcon,
+  Wallet, type LucideIcon,
 } from "lucide-react";
 import {
   agents as initialAgents,
@@ -175,7 +178,7 @@ const dashboardRangeOptions = [
 ];
 const callStatusFilterOptions = [
   { value: FILTER_ALL, label: "All statuses" },
-  ...["Completed", "In progress", "Ringing", "No answer"].map((label) => ({ value: label, label })),
+  ...["Completed", "Queued", "In progress", "Ringing", "Connected", "Busy", "Failed", "Canceled", "Not connected", "No answer"].map((label) => ({ value: label, label })),
 ];
 const callDirectionFilterOptions = [
   { value: FILTER_ALL, label: "All directions" },
@@ -203,8 +206,9 @@ const navItems = [
   { to: "/", title: "Dashboard", icon: LayoutDashboard, onboarding: "nav-dashboard" },
   { to: "/accounts", title: "Accounts", icon: Building2, role: "admin", onboarding: "nav-accounts" },
   { to: "/plans", title: "Plans", icon: CreditCard, role: "admin", onboarding: "nav-plans" },
+  { to: "/wallet-settings", title: "Wallet settings", icon: CreditCard, role: "admin", onboarding: "nav-wallet" },
   { to: "/agents", title: "Agents", icon: AudioLines, role: "tenant", onboarding: "nav-agents" },
-  { to: "/plan", title: "Plan & usage", icon: CreditCard, role: "tenant", onboarding: "nav-plan" },
+  { to: "/plan", title: authServiceConfigured() ? "Wallet" : "Plan & usage", icon: CreditCard, role: "tenant", onboarding: "nav-plan" },
   { to: "/call-logs", title: "Call Logs", icon: Phone, onboarding: "nav-calls" },
   { to: "/recordings", title: "Recordings", icon: FileAudio, onboarding: "nav-recordings" },
 ];
@@ -231,11 +235,11 @@ export function VoicePlatformProvider({ children }: { children: ReactNode }) {
   const [agents, setAgents] = useState(initialAgents);
   const [plans, setPlans] = useState(initialPlans);
   const [toast, notify] = useState("");
-  const { calls: voiceCalls, loading: callsLoading, error: callsError, refresh } = useCalls(30);
+  const { calls: voiceCalls, loading: callsLoading, error: callsError, refresh } = useCalls(30, !authServiceConfigured());
   const calls = useMemo(() => mapVoiceCalls(voiceCalls, agents), [voiceCalls, agents]);
 
   useEffect(() => {
-    if (!voiceApiConfigured()) return;
+    if (authServiceConfigured() || !voiceApiConfigured()) return;
     setVoiceServers([
       {
         id: "voice",
@@ -307,6 +311,17 @@ export function VoicePlatformShell() {
     : navItems.find((item) => item.to === pathname || (studio && item.to === "/agents"));
   const { plans, calls } = useStore();
   const currentPlan = plans.find((v) => v.id === "growth");
+  const live = authServiceConfigured();
+  const { data: wallet, isError: walletError } = useWalletBalanceQuery(undefined, {
+    skip: !live || role !== "tenant" || user?.tenantStatus !== "ACTIVE",
+    pollingInterval: 15000,
+    refetchOnMountOrArgChange: true,
+  });
+  const availableBalance = wallet?.currency && !walletError
+    ? formatWalletAmount(wallet.availableMinor, wallet.currency)
+    : null;
+  const walletLabel = walletLocked ? "Wallet locked" : walletError ? "Balance unavailable"
+    : availableBalance ? `Available balance ${availableBalance}` : "View wallet";
   const used = Math.ceil(
     calls.filter((c) => c.business === demoTenantBusinessId).reduce((v, c) => v + c.duration, 0) / 60,
   );
@@ -340,7 +355,7 @@ export function VoicePlatformShell() {
         <VpSidebarReveal hidden={compact} className={`${kicker} vp-sidebar-reveal--block mb-2 px-2.5`}>
           Workspace
         </VpSidebarReveal>
-        {navItems.filter((n) => !n.role || n.role === role).map(({ to, title, icon: Icon, onboarding }) => (
+        {navItems.filter(n => (!n.role || n.role === role) && (!live || n.to !== "/plans")).map(({ to, title, icon: Icon, onboarding }) => (
           <NavLink key={to} to={to} end={to === "/"} title={compact ? title : undefined} aria-label={title} onClick={() => setMobile(false)}
             data-onboarding={onboarding}
             className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium motion-safe:transition-colors motion-safe:duration-200 ${compact ? "justify-center" : ""} ${isActive ? "bg-[#e4f0ec] text-[#214c41]" : "text-[#465865] hover:bg-[#f0f4f4]"}`}>
@@ -360,15 +375,17 @@ export function VoicePlatformShell() {
             )}
           >
             <div className="flex items-center gap-2 text-sm font-semibold">
-              <Zap size={16} /> {walletLocked ? "Wallet locked" : `${currentPlan.name} plan`}
+              <Zap size={16} /> {walletLocked ? "Wallet locked" : live ? "Wallet" : `${currentPlan.name} plan`}
             </div>
             <p className={`${muted} mt-2`}>
               {walletLocked
                 ? "Top-up unlocks after verification."
-                : `${number(used)} / ${number(currentPlan.minutes)} min used`}
+                : live
+                  ? availableBalance ? availableBalance + " available" : walletLabel
+                  : `${number(used)} / ${number(currentPlan.minutes)} min used`}
             </p>
             <Link onClick={() => setMobile(false)} to="/plan" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[#245949]">
-              {walletLocked ? "View plan & usage" : "Manage plan"} <ArrowRight size={15} />
+              {live ? "View wallet" : walletLocked ? "View plan & usage" : "Manage plan"} <ArrowRight size={15} />
             </Link>
           </div>
         ) : null}
@@ -425,7 +442,10 @@ export function VoicePlatformShell() {
             </button>
             <nav
               aria-label="Breadcrumb"
-              className="flex min-w-0 max-w-[min(100%,11rem)] items-center gap-1.5 text-sm sm:max-w-[min(100%,14rem)] sm:gap-2 md:max-w-none md:gap-3"
+              className={cn(
+                "flex min-w-0 max-w-[min(100%,11rem)] items-center gap-1.5 text-sm sm:max-w-[min(100%,14rem)] sm:gap-2 md:max-w-none md:gap-3",
+                live && role === "tenant" && "max-sm:hidden",
+              )}
             >
               <Link to="/" className="inline-flex min-h-11 shrink-0 items-center gap-2 text-[#526371]">
                 <House size={16} aria-hidden />
@@ -438,6 +458,19 @@ export function VoicePlatformShell() {
             </nav>
           </div>
           <div className="vp-header-actions flex shrink-0 items-center gap-0.5 sm:gap-1 md:gap-3">
+            {live && role === "tenant" && (
+              <Link
+                to="/plan"
+                aria-label={walletLabel}
+                title={walletLabel}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[#dce6e3] bg-[#f2f7f5] px-2.5 text-sm font-semibold tabular-nums text-[#26574a] hover:bg-[#e4f0ec] sm:px-3"
+              >
+                <Wallet size={17} className="shrink-0" aria-hidden />
+                <span className="max-w-[32vw] truncate sm:max-w-[12rem]">
+                  {availableBalance ?? (walletLocked ? "Locked" : "Wallet")}
+                </span>
+              </Link>
+            )}
             <button
               type="button"
               className={`${ghost} inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2 text-sm font-medium md:min-w-0 md:justify-start md:gap-2 md:px-3`}
@@ -454,7 +487,7 @@ export function VoicePlatformShell() {
               <span className="hidden md:inline">Tour</span>
             </button>
             {role === "tenant" && (
-              <span className="hidden max-w-[9rem] items-center gap-2 truncate rounded-full border border-[#dce6e3] bg-[#f2f7f5] px-3 py-1.5 text-sm font-medium text-[#26574a] lg:inline-flex">
+              <span className="hidden max-w-[9rem] items-center gap-2 truncate rounded-full border border-[#dce6e3] bg-[#f2f7f5] px-3 py-1.5 text-sm font-medium text-[#26574a] xl:inline-flex">
                 <Building2 size={15} className="shrink-0" aria-hidden />
                 <span className="truncate">{tenantLabel}</span>
               </span>
@@ -671,18 +704,27 @@ export function VoicePlatformDashboard() {
     .join(" · ");
   const [days, setDays] = useState(7);
   const [livePick, setLivePick] = useState("");
-  const all = scoped(calls, role);
-  const period = all.filter((c) => c.time >= Date.now() - days * 86_400_000);
+  const liveTenant = liveAuth && role === "tenant" && user?.tenantStatus === "ACTIVE";
+  const fromDate = useMemo(() => new Date(Date.now() - days * 86_400_000).toISOString(), [days]);
+  const options = {skip: !liveTenant, pollingInterval: 5000, skipPollingIfUnfocused: true};
+  const recent = useListCallsQuery({fromDate, size: 20}, options);
+  const summary = useGetCallsSummaryQuery({fromDate}, options);
+  const metrics = summary.currentData;
+  const all = liveAuth
+    ? (recent.currentData?.content ?? []).map(entry => mapCallEntryToCall(entry))
+    : scoped(calls, role);
+  const period = liveAuth ? all : all.filter((c) => c.time >= Date.now() - days * 86_400_000);
   const done = period.filter((c) => c.status === "Completed");
   const average = (key: "duration" | "response" | "latency") => done.length ? done.reduce((sum, c) => sum + c[key], 0) / done.length : 0;
-  const live = all.filter(active);
+  const live = all.filter(c => active(c) || c.status === "Connected" || c.status === "Queued");
   const connectedCount =
-    done.length + period.filter((c) => c.status === "In progress").length;
-  const connectionRate = period.length
-    ? Math.round((connectedCount / period.length) * 100)
+    metrics?.connectedCalls ?? (done.length + period.filter((c) => c.status === "In progress").length);
+  const total = metrics?.totalCalls ?? period.length;
+  const connectionRate = total
+    ? Math.round((connectedCount / total) * 100)
     : 0;
   const stats: { label: string; value: string | number; sub: string; icon: LucideIcon }[] = [
-    { label: "Total calls", value: number(period.length), sub: "All calls in period", icon: Phone },
+    { label: "Total calls", value: number(total), sub: "All calls in period", icon: Phone },
     {
       label: "Connected",
       value: number(connectedCount),
@@ -692,19 +734,19 @@ export function VoicePlatformDashboard() {
     { label: "Live calls", value: live.length, sub: "Active or ringing", icon: Radio },
     {
       label: "Avg. duration",
-      value: done.length ? duration(average("duration")) : "—",
-      sub: "Per completed call",
+      value: metrics?.averageDurationSeconds != null ? duration(metrics.averageDurationSeconds) : done.length ? duration(average("duration")) : "—",
+      sub: "Per measured call",
       icon: Clock3,
     },
     {
       label: "Avg. response",
-      value: done.length ? `${average("response").toFixed(2)}s` : "—",
+      value: metrics?.averageResponseSeconds != null ? `${metrics.averageResponseSeconds.toFixed(2)}s` : done.length ? `${average("response").toFixed(2)}s` : "—",
       sub: "Agent response time",
       icon: Timer,
     },
     {
       label: "Avg. route latency",
-      value: done.length ? `${Math.round(average("latency"))}ms` : "—",
+      value: metrics?.averageRouteMs != null ? `${Math.round(metrics.averageRouteMs)}ms` : done.length ? `${Math.round(average("latency"))}ms` : "—",
       sub: "Voice routing",
       icon: Zap,
     },
@@ -726,6 +768,10 @@ export function VoicePlatformDashboard() {
       />
     </Intro>
     {callsError ? <VpDataError message={callsError} onRetry={() => void refreshCalls()} /> : null}
+    {(recent.isError || summary.isError) && <VpDataError message="Unable to load call activity." onRetry={() => {
+      void recent.refetch();
+      void summary.refetch();
+    }}/>}
     <section data-onboarding="dashboard-hero" className="relative isolate mb-5 overflow-hidden rounded-[15px] bg-[#203737] px-4 py-4 text-white sm:mb-6 sm:px-6 sm:py-6">
       <WaveArt />
       <div className="relative z-[1] w-fit max-w-full rounded-lg bg-[#203737]/90 pr-3">
@@ -776,14 +822,18 @@ export function VoicePlatformDashboard() {
         ) : null}
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
           <Link className={`${btn} w-full justify-center bg-[#dff5ea] text-[#1b493e] hover:bg-white sm:w-auto`} to={role === "admin" ? "/accounts" : "/call-logs"}>{role === "admin" ? "Review accounts" : "View call logs"} <ArrowRight size={16} /></Link>
-          <Link className={`${btn} w-full justify-center border border-[#71918b] text-white hover:bg-[#385552] sm:w-auto`} to={role === "admin" ? "/plans" : "/recordings"}>{role === "admin" ? "Manage plans" : "Browse recordings"}</Link>
+          <Link className={`${btn} w-full justify-center border border-[#71918b] text-white hover:bg-[#385552] sm:w-auto`}
+            to={role === "admin" ? liveAuth ? "/wallet-settings" : "/plans" : "/recordings"}>
+            {role === "admin" ? liveAuth ? "Wallet settings" : "Manage plans" : "Browse recordings"}
+          </Link>
         </div>
       </div>
 
     </section>
+    {liveAdminDashboard ? <Link className={secondary} to="/call-logs">View calls by tenant</Link> : <>
     <section className="mb-6" aria-label="Call performance">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-semibold tracking-tight">Call performance</h2><span className={muted}>{days === 1 ? "Last 24 hours" : `Last ${days} days`}</span></div>
-      {callsLoading ? (
+      {callsLoading || recent.isLoading || summary.isLoading ? (
         <VpMetricCardsSkeleton />
       ) : (
         <VpStagger className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:gap-4 xl:grid-cols-6">
@@ -802,7 +852,7 @@ export function VoicePlatformDashboard() {
           ))}
         </VpStagger>
       )}
-      {!callsLoading && period.length === 0 ? (
+      {!callsLoading && !recent.isFetching && !recent.isError && total === 0 ? (
         <div className={`${panel} mt-3 overflow-hidden`}>
           <Empty
             icon={Phone}
@@ -845,6 +895,7 @@ export function VoicePlatformDashboard() {
       )}
       <VpLiveTranscript
         voiceCalls={voiceCalls}
+        apiCalls={liveAuth ? live : undefined}
         selectedId={livePick}
         onSelectId={setLivePick}
         initiateCallOnPage={role === "tenant"}
@@ -855,15 +906,16 @@ export function VoicePlatformDashboard() {
         }}
       />
       <div className={cn("vp-dashboard-ops-recent min-w-0", role !== "tenant" && "min-w-0")}>
-        <CallTable rows={period.slice(0, 10)} recent loading={callsLoading} />
+        <CallTable rows={period.slice(0, 10)} recent liveCalls={liveAuth} loading={callsLoading || recent.isLoading} />
       </div>
     </div>
+    </>}
   </>;
 }
 
 function InitiateCallBridge() {
   const { notify, refreshCalls } = useStore();
-  return <InitiateCallCard notify={notify} onSuccess={() => refreshCalls()} />;
+  return <InitiateCallCard notify={notify} onSuccess={async () => { if (!authServiceConfigured()) await refreshCalls(); }} />;
 }
 
 function Label({ text, children }: { text: string; children: ReactNode }) {
@@ -1330,6 +1382,7 @@ export function VoicePlatformCallHistory({ recordings = false }: { recordings?: 
 
   const listQuery = useListCallsQuery(callListQueryArgs, {
     skip: !liveTenantCalls || recordings,
+    pollingInterval: 5000, skipPollingIfUnfocused: true,
   });
 
   const adminListQuery = useListAdminTenantCallsQuery(adminListArgs, {
@@ -2230,6 +2283,9 @@ export function VoicePlatformPlans({ tenant = false }: { tenant?: boolean }) {
   const used = Math.ceil(scoped(calls, "tenant").reduce((sum, call) => sum + call.duration, 0) / 60);
   const liveAgents = scoped(agents, "tenant").filter((a) => a.status === "Published").length;
   if (tenant !== (role === "tenant")) return <Navigate to={tenant ? "/plans" : "/plan"} replace />;
+  if (authServiceConfigured()) {
+    return tenant ? <TenantWallet/> : <Navigate to="/wallet-settings" replace />;
+  }
   function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
@@ -2240,6 +2296,7 @@ export function VoicePlatformPlans({ tenant = false }: { tenant?: boolean }) {
   }
   return <>
     <Intro label={tenant ? "Workspace billing" : "Platform management"} title={tenant ? "Plan & usage" : "Calling plans"} text={tenant ? "See your current plan, included minutes, and workspace usage." : "Create and manage prepaid calling bundles for business accounts."}>{!tenant && <button className={primary} onClick={() => { setPlanCadence("Monthly"); setCreate(true); }}><Plus size={17} /> Create plan</button>}</Intro>
+
     {tenant && <section className={`${panel} mb-6 overflow-hidden`}>
       <Section title={plan ? `${plan.name} plan` : "No current plan"} text={plan ? `${money(plan.price)} · ${plan.cadence}` : "The assigned plan is no longer in the demo catalog."} icon={CreditCard} action={plan && <Pill value="Current plan" />} />
       <div className="grid gap-6 p-5 md:grid-cols-2"><div><div className="flex flex-wrap items-baseline justify-between gap-2"><p className="font-semibold">Calling minutes</p><p className={muted}>{number(used)}{plan ? ` / ${number(plan.minutes)}` : ""} min used</p></div>{plan && <progress aria-label="Calling minutes used" max={plan.minutes} value={used} className="mt-3 h-3 w-full accent-[#397762]" />}</div><div><p className="font-semibold">Active agents</p><p className={`${muted} mt-2`}><strong className="mr-1 text-xl text-[#1f2933]">{liveAgents}</strong> published in this workspace</p></div></div>
@@ -2356,9 +2413,15 @@ function AgentTableRowActions({
   );
 }
 
+function AgentCallCount({agentId}: {agentId: string}) {
+  const fromDate = useMemo(() => new Date(Date.now() - 7 * 86_400_000).toISOString(), []);
+  const {data} = useGetCallsSummaryQuery({agentId, fromDate});
+  return <>{data?.totalCalls ?? "—"}</>;
+}
+
 function VoicePlatformAgentsLive() {
   const { user } = useAuth();
-  const { calls, notify } = useStore();
+  const { notify } = useStore();
   const workspaceAccess = getWorkspaceAccess(user);
   const publishBlocked = workspaceAccess.level === "suspended";
   const [page, setPage] = useState(0);
@@ -2459,21 +2522,19 @@ function VoicePlatformAgentsLive() {
         />
         {isLoading ? (
           <Table
-            headers={["Agent", "Language", "Purpose", "Calls (7d)", "Status", "Actions"]}
+            headers={["Agent", "Language", "Outbound", "Calls (7d)", "Status", "Actions"]}
             label="Voice agents"
           >
             <VpCallTableRowsSkeleton columns={6} rows={6} />
           </Table>
         ) : filtered.length ? (
           <Table
-            headers={["Agent", "Language", "Purpose", "Calls (7d)", "Status", "Actions"]}
+            headers={["Agent", "Language", "Outbound", "Calls (7d)", "Status", "Actions"]}
             label="Voice agents"
           >
             {filtered.map((record) => {
               const a = agentRecordToAgent(record);
-              const calls7d = calls.filter(
-                (c) => c.agent === record.agentId && c.time >= Date.now() - 7 * 86_400_000,
-              ).length;
+
               const statusLabel = formatAgentApiStatus(record.status);
               const toggleLabel = agentStatusToggleLabel(record.status);
               const statusBusy = statusAgentId === record.agentId;
@@ -2485,10 +2546,11 @@ function VoicePlatformAgentsLive() {
                     <span className="block text-sm font-normal text-[#526371]">{a.slug}</span>
                   </td>
                   <td className={td}>{a.language}</td>
-                  <td className={td}>{a.purpose || "—"}</td>
-                  <td className={td}>{calls7d}</td>
+                  <td className={td}>{record.outboundReady ? "Ready" : "Unavailable"}</td>
+                  <td className={td}><AgentCallCount agentId={record.agentId}/></td>
                   <td className={td}>
                     <Pill value={statusLabel} />
+
                   </td>
                   <td className={`${td} w-[1%] whitespace-nowrap`}>
                     <AgentTableRowActions
@@ -2636,7 +2698,8 @@ export function VoicePlatformStudioRoute() {
 
   if (liveTenant) {
     if (fromApi) {
-      return <Studio key={agentId} agent={agentRecordToAgent(fromApi)} />;
+      const settings = typeof fromApi.settings === "object" ? fromApi.settings : undefined;
+      return <Studio key={agentId} agent={agentRecordToAgent(fromApi)} initialSettings={settings} />;
     }
     if (isLoading || isFetching) {
       return (
@@ -2655,7 +2718,7 @@ export function VoicePlatformStudioRoute() {
   );
 }
 
-function Studio({ agent }: { agent?: Agent }) {
+function Studio({ agent, initialSettings }: { agent?: Agent; initialSettings?: AgentSettings }) {
   const { user } = useAuth();
   const { role, business, setAgents, agents, notify } = useStore();
   const navigate = useNavigate();
@@ -2663,7 +2726,8 @@ function Studio({ agent }: { agent?: Agent }) {
   const [updateAgent, { isLoading: updatingAgent }] = useUpdateAgentMutation();
   const [deleteAgent, { isLoading: deletingAgent }] = useDeleteAgentMutation();
   const [state, setState] = useState(() => agent ?? { ...starterAgent, id: "", business: role === "tenant" ? demoTenantBusinessId : "", name: "", slug: "", purpose: "", status: "Draft" as const });
-  const [settings, setSettings] = useState(false);
+  const [voiceId, setVoiceId] = useState(initialSettings?.voiceId ?? "");
+  const [settings, setSettings] = useState(authServiceConfigured() && !voiceId);
   const [assistant, setAssistant] = useState(true);
   const [mobileAssistant, showMobile] = useState(false);
   const [reviewNonce, setReviewNonce] = useState(0);
@@ -2720,6 +2784,21 @@ function Studio({ agent }: { agent?: Agent }) {
       return;
     }
 
+    if (tenantApiLive && agent?.status === "Published") {
+      setError("Move this agent to Draft before saving changes, then publish it again.");
+      return;
+    }
+    if (tenantApiLive && !/^[a-zA-Z0-9_-]{1,128}$/.test(voiceId.trim())) {
+      setSettings(true);
+      setError("Enter a valid ElevenLabs voice ID in Settings.");
+      return;
+    }
+    const providerSettings: AgentSettings = {
+      provider: "ELEVENLABS",
+      voiceId: voiceId.trim(),
+      language: state.language === "Hindi" ? "hi" : "en",
+    };
+
     if (tenantApiUpdate) {
       if (!state.greeting.trim() || !state.instructions.trim()) {
         setError("Add a greeting and instructions before saving.");
@@ -2732,7 +2811,7 @@ function Studio({ agent }: { agent?: Agent }) {
             title: state.name.trim(),
             systemPrompt: state.instructions.trim(),
             openingMessage: state.greeting.trim(),
-            settings: { language: languageLabelToApiCode(state.language) },
+            settings: providerSettings,
           },
         }).unwrap();
         notify("Agent changes saved.");
@@ -2753,7 +2832,7 @@ function Studio({ agent }: { agent?: Agent }) {
           title: state.name.trim(),
           systemPrompt: state.instructions.trim(),
           openingMessage: state.greeting.trim(),
-          settings: { language: languageLabelToApiCode(state.language) },
+          settings: providerSettings,
         }).unwrap();
         const value = mapAgentRecordToAgent(record, {
           slug: slug || record.agentId,
@@ -2834,15 +2913,26 @@ function Studio({ agent }: { agent?: Agent }) {
                 />
               </Label>
             )}
-            <Label text="Agent slug">
-              <input className={field} value={state.slug} onChange={(e) => update("slug", e.target.value)} placeholder={slug || "e.g. nova-assistant"} />
-            </Label>
-            <Label text="Purpose">
-              <input className={field} value={state.purpose} onChange={(e) => update("purpose", e.target.value)} placeholder="e.g. Order follow-ups" />
-            </Label>
-            <Label text="Language">
-              <VpSelect aria-label="Language" value={state.language} onValueChange={(v) => update("language", v)} options={languageOptions} />
-            </Label>
+            {tenantApiLive ? <>
+              <Label text="ElevenLabs voice ID">
+                <input className={field} value={voiceId} maxLength={128} onChange={e => setVoiceId(e.target.value)} />
+              </Label>
+              <Label text="Language">
+                <VpSelect aria-label="Language" value={state.language === "Hindi" ? "Hindi" : "English"}
+                  onValueChange={v => update("language", v)}
+                  options={[{label: "English", value: "English"}, {label: "Hindi", value: "Hindi"}]} />
+              </Label>
+            </> : <>
+              <Label text="Agent slug">
+                <input className={field} value={state.slug} onChange={(e) => update("slug", e.target.value)} placeholder={slug || "e.g. nova-assistant"} />
+              </Label>
+              <Label text="Purpose">
+                <input className={field} value={state.purpose} onChange={(e) => update("purpose", e.target.value)} placeholder="e.g. Order follow-ups" />
+              </Label>
+              <Label text="Language">
+                <VpSelect aria-label="Language" value={state.language} onValueChange={(v) => update("language", v)} options={languageOptions} />
+              </Label>
+            </>}
           </div>
         </div>
       ) : null}
