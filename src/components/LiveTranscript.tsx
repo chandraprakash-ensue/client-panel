@@ -8,7 +8,7 @@ import { displayCallPhone, isInboundCall } from "../lib/servers";
 function TranscriptSystemMessage({ children }: { children: ReactNode }) {
   return (
     <div className="flex justify-center px-2 py-1">
-      <p className="max-w-[92%] rounded-lg bg-slate-200/90 px-3 py-1.5 text-center text-[11px] leading-snug text-slate-600 shadow-sm dark:bg-slate-700/90 dark:text-slate-300">
+      <p className="max-w-[92%] rounded-md border border-[#e8ecf0] bg-[#eef1f5] px-3 py-1.5 text-center text-[11px] leading-snug text-[#4b5563]">
         {children}
       </p>
     </div>
@@ -49,6 +49,7 @@ export function LiveTranscript({ calls }: { calls: VoiceCall[] }) {
   const [lines, setLines] = useState<TranscriptLine[]>([]);
   const [elapsed, setElapsed] = useState("0:00");
   const scrollRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!live) {
@@ -96,18 +97,22 @@ export function LiveTranscript({ calls }: { calls: VoiceCall[] }) {
   }, [live?.id, live?.started_at]);
 
   useEffect(() => {
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    const scrollToLatest = () => {
+      const el = scrollRef.current;
+      if (el) el.scrollTop = el.scrollHeight;
+      bottomRef.current?.scrollIntoView({ block: "end", behavior: "auto" });
+    };
+    requestAnimationFrame(() => requestAnimationFrame(scrollToLatest));
   }, [lines, live?.id]);
 
   const displayLines = transcriptLinesForUi(lines);
 
   const statusLabel = !live ? "Idle" : ringing ? "Ringing" : "On call";
   const statusClass = !live
-    ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+    ? "bg-[#eef1f5] text-[#4b5563]"
     : ringing
-      ? "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200"
-      : "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200";
+      ? "bg-amber-100 text-amber-900"
+      : "bg-emerald-100 text-emerald-800";
 
   const livePhone = live ? displayCallPhone(live) : null;
   const liveIntro = live
@@ -119,13 +124,11 @@ export function LiveTranscript({ calls }: { calls: VoiceCall[] }) {
     : null;
 
   return (
-    <div className="flex h-full w-full flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+    <div className="app-glass flex h-full w-full flex-col rounded-[20px] p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-slate-900 dark:text-white">Live transcript</h2>
+        <h2 className="text-base font-semibold text-[#1f2933]">Live transcript</h2>
         <div className="flex items-center gap-2">
-          {live ? (
-            <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{elapsed}</span>
-          ) : null}
+          {live ? <span className="font-mono text-xs text-[#6b7280]">{elapsed}</span> : null}
           <span
             className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${statusClass}`}
           >
@@ -141,8 +144,10 @@ export function LiveTranscript({ calls }: { calls: VoiceCall[] }) {
 
       <div
         ref={scrollRef}
-        className="transcript-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-950/50"
+        className="vp-live-transcript-scroll app-transcript-pane flex min-h-0 flex-1 flex-col gap-2 p-3"
         aria-live="polite"
+        role="log"
+        aria-label="Live call transcript"
       >
         {live ? (
           <>
@@ -153,6 +158,7 @@ export function LiveTranscript({ calls }: { calls: VoiceCall[] }) {
             {!displayLines.length ? (
               <TranscriptSystemMessage>Waiting for speech…</TranscriptSystemMessage>
             ) : null}
+            <div ref={bottomRef} className="h-px w-full shrink-0" aria-hidden />
           </>
         ) : (
           <div className="flex flex-1 items-center justify-center">

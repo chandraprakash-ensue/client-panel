@@ -63,7 +63,7 @@ async function deleteViaServerApi(
   agentSlug?: string | null
 ): Promise<string | null> {
   const base = apiBaseForAgentSlug(agentSlug);
-  if (!base) return "No API URL for this server";
+  if (base === null) return "No API URL for this server";
   try {
     const res = await fetch(`${base}/api/calls/${encodeURIComponent(callId)}`, {
       method: "DELETE",

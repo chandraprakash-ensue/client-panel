@@ -1,111 +1,63 @@
-import { useEffect, useRef, useState } from "react";
-import { apiBaseForAgentSlug } from "../lib/servers";
+import { Loader2, Play } from "lucide-react";
 import { formatDuration } from "../lib/format";
-import { dialoutHeaders, voiceApiHeaders } from "../lib/voiceApi";
-
-function needsAuthorizedFetch(signedUrl: string, apiBase: string): boolean {
-  if (!apiBase) return false;
-  return signedUrl.startsWith(apiBase) || signedUrl.includes("/api/recordings/play");
-}
+import { useRecordingPlayback } from "../voice-platform/useRecordingPlayback";
+import { cn } from "../lib/utils";
 
 export function RecordingButton({
   path,
   durationSec,
   agentSlug,
+  onPlayRequest,
+  className,
 }: {
   path: string | null | undefined;
   durationSec?: number | null;
   agentSlug?: string | null;
+  onPlayRequest?: () => void;
+  className?: string;
 }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const objectUrlRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = null;
-    }
-    setUrl(null);
-    setError(null);
-  }, [path, agentSlug]);
-
-  useEffect(() => {
-    return () => {
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-        objectUrlRef.current = null;
-      }
-    };
-  }, []);
+  const { url, loading, error, load, ready } = useRecordingPlayback(path, agentSlug, { autoLoad: false });
 
   if (!path) {
     return <span className="text-xs text-slate-400">—</span>;
   }
 
-  const recordingPath = path;
-  const apiBase = apiBaseForAgentSlug(agentSlug);
-
-  async function load() {
-    if (url) return;
-    if (!apiBase) {
-      setError("Server API URL not configured");
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(
-        `${apiBase}/api/recordings/signed-url?path=${encodeURIComponent(recordingPath)}`,
-        { headers: dialoutHeaders() }
-      );
-      const data = (await res.json().catch(() => ({}))) as { url?: string; detail?: string };
-      if (!res.ok || !data.url) {
-        setError(data.detail ?? `HTTP ${res.status}`);
-        return;
-      }
-      if (needsAuthorizedFetch(data.url, apiBase)) {
-        const audioRes = await fetch(data.url, { headers: voiceApiHeaders() });
-        if (!audioRes.ok) {
-          setError(`Audio HTTP ${audioRes.status}`);
-          return;
-        }
-        const blob = await audioRes.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        if (objectUrlRef.current) {
-          URL.revokeObjectURL(objectUrlRef.current);
-        }
-        objectUrlRef.current = blobUrl;
-        setUrl(blobUrl);
-      } else {
-        setUrl(data.url);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load recording");
-    } finally {
-      setLoading(false);
-    }
+  if (onPlayRequest) {
+    return (
+      <button
+        type="button"
+        className={cn(
+          "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[#d9e3e8] bg-white px-2 text-[#316655] transition-colors hover:bg-[#f4f7f8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2e6b56]/45",
+          className,
+        )}
+        aria-label="Play recording"
+        title="Play recording"
+        onClick={onPlayRequest}
+      >
+        <Play size={16} aria-hidden />
+      </button>
+    );
   }
 
   return (
-    <div className="flex min-w-[140px] flex-col gap-1">
+    <div className={cn("flex min-w-[10rem] flex-col gap-1.5", className)}>
       <button
         type="button"
         onClick={() => void load()}
-        disabled={loading}
-        className="text-left text-xs font-medium text-blue-600 hover:underline disabled:opacity-50"
+        disabled={loading || ready}
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#245949] hover:underline disabled:opacity-60"
       >
-        {loading ? "Loading…" : url ? "Ready" : "Load"}
+        {loading ? <Loader2 size={14} className="motion-safe:animate-spin" aria-hidden /> : null}
+        {loading ? "Loading…" : ready ? "Ready" : "Load"}
       </button>
       {url ? (
-        <audio controls preload="none" className="h-8 w-full max-w-[160px]" src={url}>
+        <audio controls preload="metadata" className="vp-audio-player h-9 w-full max-w-[200px]" src={url}>
           <track kind="captions" />
         </audio>
       ) : null}
-      {error ? <span className="text-[10px] text-rose-600 dark:text-rose-400">{error}</span> : null}
+      {error ? <span className="text-[10px] text-[#8d2935]">{error}</span> : null}
       {durationSec != null ? (
-        <span className="text-[10px] text-slate-500">{formatDuration(durationSec)}</span>
+        <span className="text-[10px] text-[#526371]">{formatDuration(durationSec)}</span>
       ) : null}
     </div>
   );

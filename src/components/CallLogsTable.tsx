@@ -7,6 +7,7 @@ import { displayAgentName, displayCallPhone, isInboundCall } from "../lib/server
 import { IconTrash } from "../lib/icons";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { TranscriptDrawer } from "./TranscriptDrawer";
+import { CallLogsTableSkeleton } from "./loading-skeletons";
 import { RecordingButton } from "./RecordingButton";
 
 const PAGE_SIZE = 10;
@@ -17,6 +18,7 @@ type Props = {
   title?: string;
   showViewAll?: boolean;
   onRefresh?: () => void;
+  loading?: boolean;
 };
 
 export function CallLogsTable({
@@ -25,6 +27,7 @@ export function CallLogsTable({
   title = "Call Logs",
   showViewAll,
   onRefresh,
+  loading = false,
 }: Props) {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
@@ -66,19 +69,19 @@ export function CallLogsTable({
 
   return (
     <>
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+      <div className="app-glass overflow-hidden rounded-[20px]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5e9ef] px-4 py-3">
           <div className="flex items-center gap-2">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white">{title}</h2>
+            <h2 className="text-base font-semibold text-[#1f2933]">{title}</h2>
             {showViewAll ? (
-              <Link to="/call-logs" className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400">
+              <Link to="/call-logs" className="text-xs font-medium text-[#1f2933] underline-offset-4 hover:underline">
                 View all
               </Link>
             ) : null}
           </div>
           {variant === "full" ? (
             <input
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+              className="app-input max-w-xs py-1.5 text-sm"
               placeholder="Search phone or call SID…"
               value={q}
               onChange={(e) => {
@@ -91,7 +94,7 @@ export function CallLogsTable({
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
-            <thead className="sticky top-0 z-10 bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+            <thead className="sticky top-0 z-10 bg-[#f8fafc] text-xs uppercase text-[#6b7280]">
               <tr>
                 <th className="px-4 py-3">Time</th>
                 <th className="px-4 py-3">Phone</th>
@@ -106,16 +109,19 @@ export function CallLogsTable({
               </tr>
             </thead>
             <tbody>
-              {displayed.map((c) => (
+              {loading ? (
+                <CallLogsTableSkeleton rows={variant === "recent" ? 5 : PAGE_SIZE} />
+              ) : null}
+              {!loading && displayed.map((c) => (
                 <tr
                   key={c.id}
-                  className="border-t border-slate-100 transition hover:bg-slate-50/80 dark:border-slate-800 dark:hover:bg-slate-800/50"
+                  className="border-t border-[#eef1f5] transition hover:bg-[#f8fafc]"
                 >
                   <td className="whitespace-nowrap px-4 py-3">{formatDateTime(c.started_at)}</td>
                   <td className="px-4 py-3 font-mono text-xs">
                     <span>{displayCallPhone(c)}</span>
                     {isInboundCall(c) ? (
-                      <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 font-sans text-[10px] font-medium text-blue-800 dark:bg-blue-900/50 dark:text-blue-200">
+                      <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 font-sans text-[10px] font-medium text-blue-800">
                         Inbound
                       </span>
                     ) : null}
@@ -145,7 +151,7 @@ export function CallLogsTable({
                   <td className="px-4 py-3">
                     <button
                       type="button"
-                      className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+                      className="font-medium text-[#1d4ed8] hover:underline"
                       onClick={() => setViewCall(c)}
                     >
                       View
@@ -157,7 +163,7 @@ export function CallLogsTable({
                       disabled={deleting && deleteTarget?.id === c.id}
                       title="Delete call"
                       aria-label="Delete call"
-                      className="rounded-md p-1.5 text-rose-600 transition hover:bg-rose-50 disabled:opacity-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                      className="rounded-md p-1.5 text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
                       onClick={() => {
                         setDeleteError(null);
                         setDeleteTarget(c);
@@ -172,9 +178,9 @@ export function CallLogsTable({
                   </td>
                 </tr>
               ))}
-              {!displayed.length ? (
+              {!loading && !displayed.length ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-10 text-center text-slate-500 dark:text-slate-400">
+                  <td colSpan={10} className="px-4 py-10 text-center text-[#6b7280]">
                     No calls in this view yet.
                   </td>
                 </tr>
@@ -183,8 +189,8 @@ export function CallLogsTable({
           </table>
         </div>
         {variant === "full" && filtered.length > PAGE_SIZE ? (
-          <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2 text-xs dark:border-slate-800">
-            <span className="text-slate-500">
+          <div className="flex items-center justify-between border-t border-[#e5e9ef] px-4 py-2 text-xs">
+            <span className="text-[#6b7280]">
               Page {page + 1} of {pageCount} · {filtered.length} calls
             </span>
             <div className="flex gap-2">
@@ -192,7 +198,7 @@ export function CallLogsTable({
                 type="button"
                 disabled={page === 0}
                 onClick={() => setPage((p) => p - 1)}
-                className="rounded-lg border border-slate-200 px-2 py-1 disabled:opacity-40 dark:border-slate-600"
+                className="app-button--ghost px-2 py-1 text-xs disabled:opacity-40"
               >
                 Prev
               </button>
@@ -200,7 +206,7 @@ export function CallLogsTable({
                 type="button"
                 disabled={page >= pageCount - 1}
                 onClick={() => setPage((p) => p + 1)}
-                className="rounded-lg border border-slate-200 px-2 py-1 disabled:opacity-40 dark:border-slate-600"
+                className="app-button--ghost px-2 py-1 text-xs disabled:opacity-40"
               >
                 Next
               </button>

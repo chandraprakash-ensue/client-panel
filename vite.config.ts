@@ -1,26 +1,77 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, loadEnv } from "vite";
 
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  const chandraTarget =
+  const publicVoiceUrl =
     env.VITE_CHANDRA_API_URL?.trim() ||
     env.VITE_VOICE_API_URL?.trim() ||
     "";
-  const proxy = chandraTarget
+  // Dev dashboard proxies here. Use local agent when ngrok is down or only needed for Twilio.
+  const proxyTarget = (
+    env.VITE_VOICE_DEV_PROXY?.trim() ||
+    publicVoiceUrl
+  ).replace(/\/$/, "");
+  const proxyHeaders = {
+    "ngrok-skip-browser-warning": "1",
+  };
+  const proxyEntry = proxyTarget
     ? {
-        "/dialout": chandraTarget,
-        "/api": chandraTarget,
-        "/health": chandraTarget,
+        target: proxyTarget,
+        changeOrigin: true,
+        secure: true,
+        headers: proxyHeaders,
       }
     : undefined;
 
+  const authProxyTarget = (
+    env.VITE_AUTH_DEV_PROXY?.trim() ||
+    env.VITE_AUTH_API_URL?.trim() ||
+    ""
+  ).replace(/\/$/, "");
+  const authProxyEntry = authProxyTarget
+    ? {
+        target: authProxyTarget,
+        changeOrigin: true,
+        secure: true,
+        headers: proxyHeaders,
+        rewrite: (path: string) => path.replace(/^\/auth-api/, ""),
+      }
+    : undefined;
+
+  const proxy: Record<
+    string,
+    {
+      target: string;
+      changeOrigin: boolean;
+      secure: boolean;
+      headers?: Record<string, string>;
+    }
+  > = {};
+  if (proxyEntry) {
+    proxy["/dialout"] = proxyEntry;
+    proxy["/api"] = proxyEntry;
+    proxy["/health"] = proxyEntry;
+  }
+  if (authProxyEntry) {
+    proxy["/auth-api"] = authProxyEntry;
+  }
+
   return {
     plugins: [react(), tailwindcss()],
+    resolve: {
+      alias: {
+        "@": path.resolve(rootDir, "src"),
+      },
+    },
     server: {
       port: 5173,
-      ...(proxy ? { proxy } : {}),
+      ...(Object.keys(proxy).length > 0 ? { proxy } : {}),
     },
   };
 });

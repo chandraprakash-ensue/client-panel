@@ -1,24 +1,61 @@
+import { useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { AppShell } from "./components/shell/AppShell";
+import { GuestRoute, ProtectedRoute, SuperAdminRoute } from "./components/auth/ProtectedRoute";
+import { AuthProvider } from "./context/AuthContext";
 import { ServerScopeProvider } from "./context/ServerScopeContext";
-import { ThemeProvider } from "./context/ThemeContext";
-import { DashboardPage } from "./pages/DashboardPage";
-import { CallLogsPage } from "./pages/CallLogsPage";
-import { RecordingsPage } from "./pages/RecordingsPage";
+import { LoginPage } from "./pages/LoginPage";
+import { SignupPage } from "./pages/SignupPage";
+import {
+  VoicePlatformAccounts,
+  VoicePlatformTenantAgents,
+  VoicePlatformAgents,
+  VoicePlatformCallHistory,
+  VoicePlatformDashboard,
+  VoicePlatformPlans,
+  VoicePlatformProvider,
+  VoicePlatformShell,
+  VoicePlatformStudioRoute,
+} from "./voice-platform/VoicePlatform";
 
 export default function App() {
+  useEffect(() => {
+    document.documentElement.classList.remove("dark");
+  }, []);
+
   return (
-    <ThemeProvider>
+    <AuthProvider>
       <ServerScopeProvider>
         <Routes>
-          <Route element={<AppShell />}>
-            <Route index element={<DashboardPage />} />
-            <Route path="call-logs" element={<CallLogsPage />} />
-            <Route path="recordings" element={<RecordingsPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+          <Route element={<GuestRoute />}>
+            <Route path="login" element={<LoginPage />} />
+            <Route path="signup" element={<SignupPage />} />
+          </Route>
+          <Route path="pending" element={<Navigate to="/" replace />} />
+          <Route element={<ProtectedRoute />}>
+            <Route
+              element={
+                <VoicePlatformProvider>
+                  <VoicePlatformShell />
+                </VoicePlatformProvider>
+              }
+            >
+              <Route index element={<VoicePlatformDashboard />} />
+              <Route element={<SuperAdminRoute />}>
+                <Route path="accounts" element={<VoicePlatformAccounts />} />
+                <Route path="accounts/:tenantId/agents" element={<VoicePlatformTenantAgents />} />
+                <Route path="plans" element={<VoicePlatformPlans />} />
+              </Route>
+              <Route path="plan" element={<VoicePlatformPlans tenant />} />
+              <Route path="agents" element={<VoicePlatformAgents />} />
+              <Route path="agents/new" element={<VoicePlatformStudioRoute />} />
+              <Route path="agents/:agentId/edit" element={<VoicePlatformStudioRoute />} />
+              <Route path="call-logs" element={<VoicePlatformCallHistory />} />
+              <Route path="recordings" element={<VoicePlatformCallHistory recordings />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
           </Route>
         </Routes>
       </ServerScopeProvider>
-    </ThemeProvider>
+    </AuthProvider>
   );
 }

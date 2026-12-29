@@ -18,6 +18,38 @@ export function IconPhone(props: I) {
   );
 }
 
+export function IconUsers(props: I) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden {...props}>
+      <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconPlans(props: I) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden {...props}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M7 8h10M7 12h6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconAgents(props: I) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden {...props}>
+      <rect x="5" y="8" width="14" height="11" rx="2" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="9.5" cy="13" r="1" fill="currentColor" stroke="none" />
+      <circle cx="14.5" cy="13" r="1" fill="currentColor" stroke="none" />
+      <path d="M9 17h6" strokeLinecap="round" />
+      <path d="M12 8V5M8.5 5h7" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M9 3h6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function IconMic(props: I) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden {...props}>

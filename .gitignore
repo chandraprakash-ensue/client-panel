@@ -30,3 +30,32 @@ coverage/
 .DS_Store
 Thumbs.db
 *.local
+
+# AI assistant / IDE local config at repo root (not app source)
+/_figma-import/
+/.agents/
+/.augment/
+/.claude/
+/.codebuddy/
+/.codewhale/
+/.continue/
+/.cursor/
+/.factory/
+/.gemini/
+/.github/
+/.kilocode/
+/.kiro/
+/.opencode/
+/.qoder/
+/.roo/
+/.trae/
+/.warp/
+/.windsurf/
+
+# HyperFrames agent outputs under videos/
+**/.hyperframes/
+**/.thumbnails/
+videos/**/*.mp4
+videos/**/AGENTS.md
+videos/**/CLAUDE.md4
+/videos
