@@ -56,4 +56,4 @@ videos/**/*.mp4
 videos/**/AGENTS.md
 videos/**/CLAUDE.md4
 /videos
-config.bat
+.env
