@@ -35,7 +35,10 @@ import {
   VP_TOUR_DASHBOARD_PATH,
 } from "../lib/onboardingTour";
 import { InitiateCallCard } from "./InitiateCallCard";
-import { TenantWallet, formatWalletAmount } from "./WalletSettingsPage";
+import { CreditPlans } from "./CreditPlans";
+import { VerificationSteps } from "./VerificationSteps";
+import { AdminTenantWallet, TenantWallet } from "./WalletSettingsPage";
+import { formatWalletAmount } from "../lib/walletMoney";
 import { useWalletBalanceQuery } from "../store/walletApi";
 import { VpDataError } from "./VpDataError";
 import { authServiceConfigured } from "../lib/authApiConfig";
@@ -206,7 +209,7 @@ const navItems = [
   { to: "/", title: "Dashboard", icon: LayoutDashboard, onboarding: "nav-dashboard" },
   { to: "/accounts", title: "Accounts", icon: Building2, role: "admin", onboarding: "nav-accounts" },
   { to: "/plans", title: "Plans", icon: CreditCard, role: "admin", onboarding: "nav-plans" },
-  { to: "/wallet-settings", title: "Wallet settings", icon: CreditCard, role: "admin", onboarding: "nav-wallet" },
+  { to: "/wallet-settings", title: "Trial reviews", icon: CreditCard, role: "admin", onboarding: "nav-wallet" },
   { to: "/agents", title: "Agents", icon: AudioLines, role: "tenant", onboarding: "nav-agents" },
   { to: "/plan", title: authServiceConfigured() ? "Wallet" : "Plan & usage", icon: CreditCard, role: "tenant", onboarding: "nav-plan" },
   { to: "/call-logs", title: "Call Logs", icon: Phone, onboarding: "nav-calls" },
@@ -233,7 +236,7 @@ export function VoicePlatformProvider({ children }: { children: ReactNode }) {
   const role: Role = user?.role === "super_admin" ? "admin" : "tenant";
   const [business, setBusiness] = useState(initialBusinesses);
   const [agents, setAgents] = useState(initialAgents);
-  const [plans, setPlans] = useState(initialPlans);
+  const [plans, setPlans] = useState(() => authServiceConfigured() ? [] : initialPlans);
   const [toast, notify] = useState("");
   const { calls: voiceCalls, loading: callsLoading, error: callsError, refresh } = useCalls(30, !authServiceConfigured());
   const calls = useMemo(() => mapVoiceCalls(voiceCalls, agents), [voiceCalls, agents]);
@@ -308,7 +311,7 @@ export function VoicePlatformShell() {
   const tenantAgentsRoute = /^\/accounts\/[^/]+\/agents\/?$/.test(pathname);
   const section = tenantAgentsRoute
     ? { to: pathname, title: "Tenant agents", icon: AudioLines }
-    : navItems.find((item) => item.to === pathname || (studio && item.to === "/agents"));
+    : navItems.find((item) => item.to === pathname || (studio && item.to === "/agents") || (pathname.startsWith("/plan/") && item.to === "/plan"));
   const { plans, calls } = useStore();
   const currentPlan = plans.find((v) => v.id === "growth");
   const live = authServiceConfigured();
@@ -355,7 +358,7 @@ export function VoicePlatformShell() {
         <VpSidebarReveal hidden={compact} className={`${kicker} vp-sidebar-reveal--block mb-2 px-2.5`}>
           Workspace
         </VpSidebarReveal>
-        {navItems.filter(n => (!n.role || n.role === role) && (!live || n.to !== "/plans")).map(({ to, title, icon: Icon, onboarding }) => (
+        {navItems.filter(n => !n.role || n.role === role).map(({ to, title, icon: Icon, onboarding }) => (
           <NavLink key={to} to={to} end={to === "/"} title={compact ? title : undefined} aria-label={title} onClick={() => setMobile(false)}
             data-onboarding={onboarding}
             className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium motion-safe:transition-colors motion-safe:duration-200 ${compact ? "justify-center" : ""} ${isActive ? "bg-[#e4f0ec] text-[#214c41]" : "text-[#465865] hover:bg-[#f0f4f4]"}`}>
@@ -365,7 +368,7 @@ export function VoicePlatformShell() {
         ))}
       </nav>
       <div className="mt-auto px-3 pb-3">
-        {role === "tenant" && currentPlan ? (
+        {role === "tenant" && (live || currentPlan) ? (
           <div
             data-onboarding="sidebar-plan"
             className={cn(
@@ -375,14 +378,14 @@ export function VoicePlatformShell() {
             )}
           >
             <div className="flex items-center gap-2 text-sm font-semibold">
-              <Zap size={16} /> {walletLocked ? "Wallet locked" : live ? "Wallet" : `${currentPlan.name} plan`}
+              <Zap size={16} /> {walletLocked ? "Wallet locked" : live ? "Wallet" : `${currentPlan?.name} plan`}
             </div>
             <p className={`${muted} mt-2`}>
               {walletLocked
                 ? "Top-up unlocks after verification."
                 : live
                   ? availableBalance ? availableBalance + " available" : walletLabel
-                  : `${number(used)} / ${number(currentPlan.minutes)} min used`}
+                  : `${number(used)} / ${number(currentPlan?.minutes ?? 0)} min used`}
             </p>
             <Link onClick={() => setMobile(false)} to="/plan" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[#245949]">
               {live ? "View wallet" : walletLocked ? "View plan & usage" : "Manage plan"} <ArrowRight size={15} />
@@ -824,12 +827,15 @@ export function VoicePlatformDashboard() {
           <Link className={`${btn} w-full justify-center bg-[#dff5ea] text-[#1b493e] hover:bg-white sm:w-auto`} to={role === "admin" ? "/accounts" : "/call-logs"}>{role === "admin" ? "Review accounts" : "View call logs"} <ArrowRight size={16} /></Link>
           <Link className={`${btn} w-full justify-center border border-[#71918b] text-white hover:bg-[#385552] sm:w-auto`}
             to={role === "admin" ? liveAuth ? "/wallet-settings" : "/plans" : "/recordings"}>
-            {role === "admin" ? liveAuth ? "Wallet settings" : "Manage plans" : "Browse recordings"}
+            {role === "admin" ? liveAuth ? "Trial reviews" : "Manage plans" : "Browse recordings"}
           </Link>
         </div>
       </div>
 
     </section>
+    {liveAuth && role === "tenant" && <VerificationSteps/>}
+    {liveAuth && role === "tenant" && user?.tenantStatus === "ACTIVE" && user.reviewStatus === "PENDING" &&
+      <Link to="/plan" className={secondary}>View organisation review and wallet</Link>}
     {liveAdminDashboard ? <Link className={secondary} to="/call-logs">View calls by tenant</Link> : <>
     <section className="mb-6" aria-label="Call performance">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-semibold tracking-tight">Call performance</h2><span className={muted}>{days === 1 ? "Last 24 hours" : `Last ${days} days`}</span></div>
@@ -977,6 +983,7 @@ function CallTable({
     : compact
       ? ["Call", "Agent", "Status", "Duration"]
       : ["Time", "Phone number", "Agent", "Direction", "Status", "Duration", "Actions"];
+  if (liveCalls && !recordings) columns.splice(columns.indexOf("Duration") + 1, 0, "Cost");
   return (
     <section className={`${panel} min-w-0 overflow-hidden`}>
       {recent && (
@@ -1084,6 +1091,7 @@ function CallTable({
                 <td className={`${td} tabular-nums text-[#526371]`}>
                   {call.duration ? duration(call.duration) : "—"}
                 </td>
+                {liveCalls && !recordings && <td className={`${td} tabular-nums`}>{call.cost ?? "—"}</td>}
                 {!compact ? (
                   <td className={td}>
                     {recordings ? (
@@ -1157,7 +1165,7 @@ function CallTable({
       {detail ? (
         <Dialog title="Call transcript" onClose={() => setDetail(undefined)} drawer="right">
           <VpTranscriptPanel
-            call={detail}
+            call={rows.find(row => row.id === detail.id) ?? detail}
             agentName={callDisplayAgentLabel(detail, voiceCalls, agents)}
             dateLabel={date(detail.time)}
             timeLabel={time(detail.time)}
@@ -1386,7 +1394,7 @@ export function VoicePlatformCallHistory({ recordings = false }: { recordings?: 
   });
 
   const adminListQuery = useListAdminTenantCallsQuery(adminListArgs, {
-    skip: !adminTenantReady || recordings,
+    skip: !adminTenantReady || recordings, pollingInterval: 5000,
   });
 
   const recordingsFilteredCallsQuery = useListCallsQuery(callListQueryArgs, {
@@ -1645,6 +1653,7 @@ export function VoicePlatformCallHistory({ recordings = false }: { recordings?: 
       loading={tableLoading}
       emptyFiltered={hasActiveFilters}
       liveCalls={apiCallsActive}
+      key={adminTenantId || "own"}
       adminTenantId={adminTenantReady ? adminTenantId : undefined}
       readOnly={adminTenantReady}
       onCallsRefetch={apiCallsActive ? refetchLive : undefined}
@@ -1828,8 +1837,8 @@ function AccountTableRowActions({
   onApprove: () => void;
   onReject: () => void;
 }) {
-  const canApprove = reviewStatus !== "APPROVED";
-  const canReject = reviewStatus !== "REJECTED";
+  const canApprove = reviewStatus !== "APPROVED" && reviewStatus !== "NOT_SUBMITTED";
+  const canReject = reviewStatus !== "REJECTED" && reviewStatus !== "NOT_SUBMITTED";
 
   if (!canApprove && !canReject) {
     return <span className={muted}>—</span>;
@@ -1882,6 +1891,7 @@ function VoicePlatformAccountsLive() {
   const [reviewFilter, setReviewFilter] = useState<TenantReviewStatus | "">("");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [walletTenant, setWalletTenant] = useState<AdminTenant>();
   const [reviewConfirm, setReviewConfirm] = useState<{
     tenant: AdminTenant;
     decision: AdminTenantReviewDecision;
@@ -1917,7 +1927,7 @@ function VoicePlatformAccountsLive() {
       <Intro
         label="Platform management"
         title="Business accounts"
-        text="Review onboarding and verification. Select a business name to open its voice agents."
+        text="Select a business to view its agents, review its trial or inspect call costs."
       />
       {isError ? (
         <VpDataError message={getAdminApiErrorMessage(error)} onRetry={() => void refetch()} />
@@ -2005,17 +2015,23 @@ function VoicePlatformAccountsLive() {
                     <Pill value={formatReviewStatus(tenant.reviewStatus)} />
                   </td>
                   <td className={`${td} w-[1%] whitespace-nowrap`}>
-                    <AccountTableRowActions
-                      businessName={businessName}
-                      reviewStatus={tenant.reviewStatus}
-                      menuDisabled={reviewUpdating}
-                      onApprove={() =>
-                        setReviewConfirm({ tenant, decision: "APPROVED" })
-                      }
-                      onReject={() =>
-                        setReviewConfirm({ tenant, decision: "REJECTED" })
-                      }
-                    />
+                    <div className="flex items-center gap-1">
+                      <button type="button" className={ghost} aria-label={`Trial and history for ${businessName}`}
+                        onClick={() => setWalletTenant(tenant)}>
+                        <Wallet size={16} aria-hidden /> Trial and history
+                      </button>
+                      <AccountTableRowActions
+                        businessName={businessName}
+                        reviewStatus={tenant.reviewStatus}
+                        menuDisabled={reviewUpdating}
+                        onApprove={() =>
+                          setReviewConfirm({ tenant, decision: "APPROVED" })
+                        }
+                        onReject={() =>
+                          setReviewConfirm({ tenant, decision: "REJECTED" })
+                        }
+                      />
+                    </div>
                   </td>
                 </tr>
               );
@@ -2055,6 +2071,13 @@ function VoicePlatformAccountsLive() {
           </div>
         </div>
       ) : null}
+      {walletTenant && (
+        <Dialog title="Trial and history" drawer="right" onClose={() => setWalletTenant(undefined)}>
+          <div className="min-h-0 flex-1 overflow-y-auto p-5">
+            <AdminTenantWallet key={walletTenant.tenantId} tenant={walletTenant} />
+          </div>
+        </Dialog>
+      )}
       {reviewConfirm ? (
         <Confirm
           title={
@@ -2064,7 +2087,7 @@ function VoicePlatformAccountsLive() {
           }
           text={
             reviewConfirm.decision === "APPROVED"
-              ? "This business will be marked as approved in the platform."
+              ? "Approval grants the one-time $10 allowance if it has not already been credited."
               : "This business will be marked as rejected."
           }
           action={reviewConfirm.decision === "APPROVED" ? "Approve" : "Reject"}
@@ -2284,7 +2307,7 @@ export function VoicePlatformPlans({ tenant = false }: { tenant?: boolean }) {
   const liveAgents = scoped(agents, "tenant").filter((a) => a.status === "Published").length;
   if (tenant !== (role === "tenant")) return <Navigate to={tenant ? "/plans" : "/plan"} replace />;
   if (authServiceConfigured()) {
-    return tenant ? <TenantWallet/> : <Navigate to="/wallet-settings" replace />;
+    return tenant ? <TenantWallet/> : <CreditPlans />;
   }
   function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -2477,6 +2500,8 @@ function VoicePlatformAgentsLive() {
   );
 
   const total = data?.totalElements ?? 0;
+  const {currentData: wallet} = useWalletBalanceQuery(undefined);
+  const limitReached = wallet?.agentLimit != null && total >= wallet.agentLimit;
   const totalPages = Math.max(1, data?.totalPages ?? 1);
   const currentPage = data?.page ?? page;
   const pageStart = total ? currentPage * TENANT_AGENTS_PAGE_SIZE + 1 : 0;
@@ -2497,9 +2522,9 @@ function VoicePlatformAgentsLive() {
               : `No agents in ${tenantLabel} yet.`
         }
       >
-        <Link to="/agents/new" className={`${primary} w-full justify-center sm:w-auto`}>
-          <Plus size={17} /> New agent
-        </Link>
+        {user?.tenantStatus === "PENDING_VERIFICATION" ? <Link to="/plan" className={secondary}>Verify your organisation</Link>
+        : limitReached ? <Link to="/plan" className={primary}>Upgrade your plan</Link>
+        : <Link to="/agents/new" className={primary}><Plus size={17} /> New agent</Link>}
       </Intro>
       {isError ? (
         <VpDataError message={getAgentApiErrorMessage(error)} onRetry={() => void refetch()} />
@@ -2689,11 +2714,19 @@ export function VoicePlatformStudioRoute() {
   const liveTenant = authServiceConfigured() && role === "tenant";
   const { data, isLoading, isFetching } = useListMyAgentsQuery(
     { page: 0, size: 100 },
-    { skip: !liveTenant || !agentId },
+    { skip: !liveTenant },
   );
+  const {currentData: wallet} = useWalletBalanceQuery(undefined, {skip: !liveTenant || !!agentId});
+  if (liveTenant && !agentId && wallet?.agentLimit != null && (data?.totalElements ?? 0) >= wallet.agentLimit) {
+    return <Link to="/plan" className={primary}>Upgrade your plan</Link>;
+  }
   const fromApi = data?.content.find((r) => r.agentId === agentId);
   const fromDemo = scoped(agents, role).find((a) => a.id === agentId);
 
+  if (!agentId && liveTenant && (isLoading || !wallet)) return <p>Checking plan limits…</p>;
+  if (!agentId && liveTenant && wallet?.tenantStatus === "PENDING_VERIFICATION") {
+    return <Link to="/plan" className={secondary}>Verify your organisation</Link>;
+  }
   if (!agentId) return <Studio key="new" agent={undefined} />;
 
   if (liveTenant) {

@@ -66,11 +66,11 @@ function VpStoredTranscriptApi({
 }) {
   const tenantResult = useGetCallTranscriptLinesQuery(
     { callId, afterSeq: 0, limit: 100 },
-    { skip: Boolean(adminTenantId) },
+    { skip: Boolean(adminTenantId), pollingInterval: 5000, refetchOnMountOrArgChange: true },
   );
   const adminResult = useGetAdminTenantCallTranscriptLinesQuery(
     { tenantId: adminTenantId ?? "", callId, afterSeq: 0, limit: 100 },
-    { skip: !adminTenantId },
+    { skip: !adminTenantId, pollingInterval: 5000, refetchOnMountOrArgChange: true },
   );
   const apiResult = adminTenantId ? adminResult : tenantResult;
   const voice = variant === "voice";
@@ -84,8 +84,8 @@ function VpStoredTranscriptApi({
   );
 
   const lines = useMemo(
-    () => (apiResult.data ?? []).map(mapApiLineToTranscript),
-    [apiResult.data],
+    () => (apiResult.currentData ?? []).map(mapApiLineToTranscript),
+    [apiResult.currentData],
   );
   const display = transcriptLinesForUi(lines);
 

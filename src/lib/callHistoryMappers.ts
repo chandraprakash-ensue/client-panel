@@ -1,3 +1,4 @@
+import { formatWalletAmount } from "./walletMoney";
 import type { AgentRecord } from "./agentTypes";
 import type { CallEntry, CallStatus, RecordingResponse } from "./callHistoryTypes";
 import { agentLabelFor } from "../voice-platform/voiceBindings";
@@ -80,6 +81,8 @@ export function mapCallEntryToCall(
   apiAgents?: AgentRecord[],
 ): Call {
   const agentTitle = agentLabelForEntry(entry, apiAgents);
+  const money = (value: number) => formatWalletAmount(value, entry.currency!);
+  const hasHold = entry.currency && entry.heldMinor != null;
   const matchedDemo = _demoAgents?.find((a) => a.id === entry.agentId);
   return {
     id: entry.callId,
@@ -99,6 +102,9 @@ export function mapCallEntryToCall(
     agentSlug: matchedDemo?.slug ?? null,
     callDataSource: "api",
     agentDisplayName: agentTitle,
+    cost: hasHold ? entry.chargedMinor == null ? money(entry.heldMinor!) + " held" : money(entry.chargedMinor) : undefined,
+    billingDetail: hasHold && entry.ratePerMinuteMinor != null
+      ? money(entry.ratePerMinuteMinor) + " per minute · " + money(entry.heldMinor!) + " reserved" : undefined,
   };
 }
 

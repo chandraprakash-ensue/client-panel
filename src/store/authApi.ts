@@ -34,13 +34,22 @@ const requestApi = fetchBaseQuery({
 
 export const authApi = createApi({
   reducerPath: "authApi",
-  tagTypes: ["Agent", "AdminTenant", "Call", "WalletPricing"],
+  tagTypes: ["Agent", "AdminTenant", "Call", "WalletPricing", "AdminWallet", "Plan", "Wallet", "Purchase"],
   baseQuery: (arg: string | import("@reduxjs/toolkit/query").FetchArgs, api, extraOptions) => {
     const request = typeof arg === "string" ? {url: arg} : arg;
     const credentials = authRequestUsesCookieSession(api.endpoint, request.url) ? "include" : "omit";
     return requestApi({...request, credentials}, api, extraOptions);
   },
   endpoints: (builder) => ({
+    verifyContact: builder.mutation<{
+      emailVerified: boolean; phoneVerified: boolean; tenantStatus: string; reviewStatus: string;
+    }, {channel: "EMAIL" | "PHONE"; code?: string}>({
+      query: ({channel, code}) => ({
+        url: "auth/verification/" + channel + (code ? "/confirm" : "/send"),
+        method: "POST", body: code ? {code} : undefined,
+      }),
+      invalidatesTags: result => result ? ["Wallet", "Plan", "Agent", "Call"] : [],
+    }),
     login: builder.mutation<AuthApiResponse, LoginRequest>({
       query: (body) => ({
         url: "auth/login",
@@ -83,6 +92,7 @@ export const authApi = createApi({
 });
 
 export const {
+  useVerifyContactMutation,
   useLoginMutation,
   useRegisterMutation,
   useGetAuthMeQuery,

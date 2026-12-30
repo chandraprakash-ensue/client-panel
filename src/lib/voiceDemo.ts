@@ -20,6 +20,8 @@ export type Call = {
   callDataSource?: "legacy" | "api";
   /** Populated when mapped from auth API (agentTitle / API agents). */
   agentDisplayName?: string;
+  cost?: string;
+  billingDetail?: string;
 };
 
 /** Demo tenant business id used for mock data and local demo logins. */

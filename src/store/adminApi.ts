@@ -45,6 +45,7 @@ export const adminApi = authApi.injectEndpoints({
         body,
       }),
       invalidatesTags: (_result, _error, { tenantId }) => [
+        { type: "AdminWallet", id: tenantId },
         { type: "AdminTenant", id: tenantId },
         { type: "AdminTenant", id: "LIST" },
       ],

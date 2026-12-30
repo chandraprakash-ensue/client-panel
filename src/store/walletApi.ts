@@ -10,9 +10,7 @@ export type Pricing = {
   updatedAt: string;
 };
 
-type Rate = { ratePerMinuteMinor: number; maxCallSeconds: number };
-type Settings = Rate & { currency: string; enabled: boolean };
-type Balance = {
+export type Balance = {
   enabled: boolean;
   currency: string | null;
   balanceMinor: number;
@@ -21,6 +19,11 @@ type Balance = {
   ratePerMinuteMinor: number | null;
   maxCallSeconds: number | null;
   maxCallCostMinor: number | null;
+  planName?: string;
+  agentLimit?: number;
+  tenantStatus?: string;
+  reviewStatus?: string;
+  trialStatus?: "PENDING" | "APPROVED" | "REJECTED";
 };
 
 type TransactionPage = {
@@ -30,12 +33,20 @@ type TransactionPage = {
     amountMinor: number;
     callId: string | null;
     createdAt: string;
+    source?: string;
+    purchaseId?: string;
+    planName?: string;
+  agentLimit?: number;
+  tenantStatus?: string;
+  reviewStatus?: string;
+    reference?: string;
+    creditedBy?: string;
   }>;
   last: boolean;
 };
 
 const defaults = "admin/wallet/settings";
-const tenantPricing = (tenantId: string) => `admin/tenants/${tenantId}/wallet/pricing`;
+const adminWallet = (tenantId: string) => `admin/tenants/${tenantId}/wallet`;
 
 export const walletApi = authApi.injectEndpoints({
   endpoints: builder => ({
@@ -43,39 +54,28 @@ export const walletApi = authApi.injectEndpoints({
       query: () => defaults,
       providesTags: ["WalletPricing"],
     }),
-    tenantPricing: builder.query<Pricing, string>({
-      query: tenantPricing,
-      providesTags: (_data, _error, id) => [{type: "WalletPricing", id}],
+    adminWalletBalance: builder.query<Balance, string>({
+      query: adminWallet,
+      providesTags: (_data, _error, id) => [{type: "WalletPricing", id}, {type: "AdminWallet", id}],
     }),
-    saveWalletSettings: builder.mutation<Pricing, Settings>({
-      query: body => ({url: defaults, method: "PUT", body}),
-      invalidatesTags: result => result ? ["WalletPricing"] : [],
+    adminWalletTransactions: builder.query<TransactionPage, {tenantId: string; page: number}>({
+      query: ({tenantId, page}) => ({url: `${adminWallet(tenantId)}/transactions`, params: {page, size: 20}}),
+      providesTags: (_data, _error, {tenantId}) => [{type: "AdminWallet", id: tenantId}],
     }),
-    saveTenantPricing: builder.mutation<Pricing, {tenantId: string; body: Rate}>({
-      query: ({tenantId, body}) => ({url: tenantPricing(tenantId), method: "PUT", body}),
-      invalidatesTags: (result, _error, {tenantId}) => result ? [{type: "WalletPricing", id: tenantId}] : [],
-    }),
-    resetTenantPricing: builder.mutation<Pricing, string>({
-      query: id => ({url: tenantPricing(id), method: "DELETE"}),
-      invalidatesTags: (result, _error, id) => result ? [{type: "WalletPricing", id}] : [],
-    }),
-    walletBalance: builder.query<Balance, void>({query: () => "wallet"}),
+    walletBalance: builder.query<Balance, void>({query: () => "wallet", providesTags: ["Wallet"]}),
     walletTransactions: builder.query<TransactionPage, number>({
       query: page => ({url: "wallet/transactions", params: {page, size: 20}}),
+      providesTags: ["Wallet"],
     }),
-    creditWallet: builder.mutation<Balance, {tenantId: string; amountMinor: number; reference: string}>({
-      query: ({tenantId, amountMinor, reference}) => ({
-        url: `admin/tenants/${tenantId}/wallet/credits`,
-        method: "POST",
-        headers: {"Idempotency-Key": reference},
-        body: {amountMinor},
+    reviewTrial: builder.mutation<Balance, {tenantId: string; decision: "APPROVED" | "REJECTED"}>({
+      query: ({tenantId, decision}) => ({
+        url: adminWallet(tenantId) + "/trial-review", method: "POST", body: {decision},
       }),
+      invalidatesTags: (result, _error, {tenantId}) => result ? [{type: "AdminWallet", id: tenantId}] : [],
     }),
   }),
 });
 
 export const {
-  useWalletSettingsQuery, useTenantPricingQuery, useSaveWalletSettingsMutation,
-  useSaveTenantPricingMutation, useResetTenantPricingMutation, useWalletBalanceQuery,
-  useWalletTransactionsQuery, useCreditWalletMutation,
+  useWalletSettingsQuery, useReviewTrialMutation, useWalletBalanceQuery, useWalletTransactionsQuery, useAdminWalletBalanceQuery, useAdminWalletTransactionsQuery,
 } = walletApi;

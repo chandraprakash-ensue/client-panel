@@ -5,6 +5,7 @@ import { AuthProvider } from "./context/AuthContext";
 import { ServerScopeProvider } from "./context/ServerScopeContext";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
+import { PaymentReturn } from "./voice-platform/Purchases";
 import { WalletSettingsPage } from "./voice-platform/WalletSettingsPage";
 import {
   VoicePlatformAccounts,
@@ -48,6 +49,8 @@ export default function App() {
                 <Route path="wallet-settings" element={<WalletSettingsPage />} />
               </Route>
               <Route path="plan" element={<VoicePlatformPlans tenant />} />
+              <Route path="plan/return/:purchaseId" element={<PaymentReturn />} />
+              <Route path="plan/cancel/:purchaseId" element={<PaymentReturn cancelled />} />
               <Route path="agents" element={<VoicePlatformAgents />} />
               <Route path="agents/new" element={<VoicePlatformStudioRoute />} />
               <Route path="agents/:agentId/edit" element={<VoicePlatformStudioRoute />} />

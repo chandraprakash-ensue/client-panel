@@ -11,6 +11,8 @@ import { getCallApiErrorMessage } from "../lib/callHistoryErrors";
 import { e164Error, parseBulkCsv, type BulkDialRow } from "../lib/validation";
 import { callingAllowed, getWorkspaceAccess } from "../lib/workspaceAccess";
 import { useListMyAgentsQuery } from "../store/agentsApi";
+import { useWalletBalanceQuery } from "../store/walletApi";
+import { formatWalletAmount } from "../lib/walletMoney";
 import { useInitiateCallMutation } from "../store/callsApi";
 import { VpSelect } from "./VpSelect";
 import { field, muted, panel } from "./ui";
@@ -84,6 +86,10 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
   }, [liveAuth, agentId, publishedAgents]);
 
   const [initiateCall] = useInitiateCallMutation();
+  const wallet = useWalletBalanceQuery(undefined, {skip: !liveAuth || user?.role !== "tenant_admin", pollingInterval: 10000});
+  const funds = wallet.currentData;
+  const blocked = liveAuth && (wallet.isError || !funds?.enabled || funds.maxCallCostMinor == null ||
+    funds.availableMinor < funds.maxCallCostMinor);
 
   const singleFingerprint = useMemo(
     () => buildSingleCallFingerprint(agentId, phone, customer, company),
@@ -115,6 +121,7 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
   const submitDisabled =
     !canCall ||
     !apiReady ||
+    blocked ||
     busy ||
     needsPublishedAgent ||
     (liveAuth && !agentId) ||
@@ -163,7 +170,7 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
       setError("Select a published voice agent.");
       return;
     }
-    if (submitting.current) return;
+    if (submitting.current || blocked) return;
     submitting.current = true;
     setBusy(true);
     try {
@@ -335,6 +342,14 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
               : "Outbound calling isn’t configured for this environment. Contact your administrator."}
           </FieldAlert>
         ) : null}
+        {liveAuth && <div className="rounded-lg bg-[#f1f7f4] p-3 text-sm">
+          {wallet.isError ? "Wallet unavailable" : !funds ? "Checking balance…" : !funds.enabled ? "Billing is paused."
+            : funds.currency && funds.maxCallCostMinor != null && <>
+              <p>Available {formatWalletAmount(funds.availableMinor, funds.currency)} · Hold {formatWalletAmount(funds.maxCallCostMinor, funds.currency)}</p>
+              {funds.ratePerMinuteMinor != null && <p>{formatWalletAmount(funds.ratePerMinuteMinor, funds.currency)} per minute · {funds.maxCallSeconds}s maximum</p>}
+              {blocked && <Link to="/plan" className="underline">Insufficient funds. See wallet</Link>}
+            </>}
+        </div>}
         {needsPublishedAgent ? (
           <FieldAlert>
             Publish an agent with a valid ElevenLabs voice and outbound route under{" "}

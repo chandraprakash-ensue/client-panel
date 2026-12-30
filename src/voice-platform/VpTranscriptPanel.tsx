@@ -56,6 +56,11 @@ export function VpTranscriptPanel({
             </p>
           ) : null}
         </div>
+        {transcriptSource === "api" && <div className="space-y-1 text-sm">
+          <p className="font-medium">Call cost {call.cost ?? "—"}</p>
+          {call.billingDetail && <p className={muted}>{call.billingDetail}</p>}
+          <p className={muted + " break-all"}>Call {call.id}</p>
+        </div>}
         {transcriptSource === "api" && <VPButton variant="secondary" disabled={result.isFetching} onClick={saveTranscript}>
           {result.isFetching ? "Downloading…" : "Download transcript"}
         </VPButton>}

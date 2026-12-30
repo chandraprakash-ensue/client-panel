@@ -18,6 +18,7 @@ import {
 } from "../lib/authSession";
 import {
   getStoredSession,
+  saveSession,
   loginWithPassword,
   signupTenant,
   type SessionUser,
@@ -39,6 +40,7 @@ type AuthContextValue = {
   login: (email: string, password: string) => Promise<SessionUser>;
   signup: (input: SignupInput) => Promise<void>;
   logout: () => Promise<void>;
+  updateVerification: (progress: Pick<SessionUser, "tenantStatus" | "reviewStatus" | "emailVerified" | "phoneVerified">) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -148,9 +150,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     dispatch(authApi.util.resetApiState());
   }, [logoutAuth, dispatch]);
 
+  const updateVerification = useCallback((progress: Pick<SessionUser, "tenantStatus" | "reviewStatus" | "emailVerified" | "phoneVerified">) => {
+    if (!user) return;
+    const next = {...user, ...progress, status: progress.tenantStatus === "ACTIVE" ? "active" as const : user.status};
+    saveSession(next);
+    setUser(next);
+  }, [user]);
+
   const value = useMemo(
-    () => ({ user, login, signup, logout }),
-    [user, login, signup, logout]
+    () => ({ user, login, signup, logout, updateVerification }),
+    [user, login, signup, logout, updateVerification]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -32,6 +32,11 @@ export type CallEntry = {
   endedAt?: string;
   createdAt?: string;
   durationSeconds?: number;
+  currency?: string;
+  heldMinor?: number;
+  chargedMinor?: number | null;
+  ratePerMinuteMinor?: number;
+  maxCallSeconds?: number;
   turnCount?: number;
   avgResponseSeconds?: number;
   avgRouteMs?: number;

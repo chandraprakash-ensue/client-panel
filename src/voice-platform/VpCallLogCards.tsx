@@ -71,7 +71,7 @@ export function VpCallLogCards({
                   <span className="mt-2 flex flex-wrap items-center gap-2">
                     <VPBadge value={call.status} />
                     <span className="text-xs tabular-nums text-[#526371]">
-                      {call.duration ? duration(call.duration) : "—"}
+                      {call.duration ? duration(call.duration) : "—"}{call.cost && " · " + call.cost}
                     </span>
                   </span>
                 </span>
@@ -94,7 +94,7 @@ export function VpCallLogCards({
                     {date(call.time)} {time(call.time)} · {name}
                   </p>
                   <p className="mt-1 text-xs tabular-nums text-[#526371]">
-                    {call.duration ? duration(call.duration) : "—"}
+                    {call.duration ? duration(call.duration) : "—"}{call.cost && " · " + call.cost}
                   </p>
                 </div>
                 {liveCalls && call.recordingId && onPlay ? (
@@ -142,7 +142,7 @@ export function VpCallLogCards({
                 <span className="mt-2 flex flex-wrap items-center gap-2">
                   <VPBadge value={call.status} />
                   <span className="text-xs tabular-nums text-[#526371]">
-                    {call.duration ? duration(call.duration) : "—"}
+                    {call.duration ? duration(call.duration) : "—"}{call.cost && " · " + call.cost}
                   </span>
                 </span>
               </span>

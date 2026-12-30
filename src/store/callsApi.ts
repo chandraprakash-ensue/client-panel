@@ -87,7 +87,7 @@ export const callsApi = authApi.injectEndpoints({
           "Idempotency-Key": idempotencyKey,
         },
       }),
-      invalidatesTags: [callListTag, callSummaryTag],
+      invalidatesTags: [callListTag, callSummaryTag, "Wallet"],
     }),
     deleteCall: builder.mutation<void, CallDetailsParams>({
       query: ({ callId }) => ({

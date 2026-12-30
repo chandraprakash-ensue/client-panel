@@ -17,6 +17,8 @@ export type MockUser = {
 };
 
 export type SessionUser = Omit<MockUser, "password"> & {
+  emailVerified?: boolean;
+  phoneVerified?: boolean;
   tenantStatus?: string;
   reviewStatus?: string;
 };
