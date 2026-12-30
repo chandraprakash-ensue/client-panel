@@ -1,0 +1,196 @@
+/* Voice Platform — driver.js onboarding tour overrides */
+
+/* Drawer uses show() during tour so driver overlay/popover stay above the nav panel. */
+body.vp-onboarding-active .driver-popover,
+body.vp-onboarding-active .driver-layer {
+  z-index: 1000000000 !important;
+}
+
+.driver-active .driver-active-element-raised {
+  --driver-raised-highlight-color: #397762;
+  --driver-raised-highlight-background: rgb(57 119 98 / 0.12);
+  --driver-raised-highlight-width: 2px;
+  --driver-raised-highlight-offset: 4px;
+}
+
+.driver-popover.vp-onboarding-popover {
+  --driver-popover-font-family: inherit;
+  box-sizing: border-box;
+  width: min(22.5rem, calc(100vw - 2rem));
+  min-width: 17.5rem;
+  max-width: min(22.5rem, calc(100vw - 2rem));
+  padding: 1.25rem 1.25rem 1rem;
+  border: 1px solid #e0e6eb;
+  border-radius: 0.9375rem;
+  background: #ffffff;
+  color: #1f2933;
+  box-shadow:
+    0 4px 6px rgb(31 41 51 / 0.04),
+    0 18px 40px rgb(31 41 51 / 0.12);
+}
+
+.driver-popover.vp-onboarding-popover .driver-popover-title {
+  margin: 0;
+  padding-right: 2.25rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  color: #1f2933;
+}
+
+.driver-popover.vp-onboarding-popover .driver-popover-title:not([style*="none"])
+  + .driver-popover-description {
+  margin-top: 0.5rem;
+}
+
+.driver-popover.vp-onboarding-popover .driver-popover-description {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.55;
+  color: #526371;
+}
+
+.driver-popover.vp-onboarding-popover .driver-popover-close-btn {
+  top: 0.75rem;
+  right: 0.75rem;
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 0.5rem;
+  color: #667887;
+  font-size: 1.25rem;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.driver-popover.vp-onboarding-popover .driver-popover-close-btn:hover,
+.driver-popover.vp-onboarding-popover .driver-popover-close-btn:focus-visible {
+  color: #1f2933;
+  background-color: #f0f4f4;
+  outline: none;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #397762;
+}
+
+.driver-popover.vp-onboarding-popover .driver-popover-footer {
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e9eef1;
+}
+
+.driver-popover.vp-onboarding-popover .driver-popover-progress-text {
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #667887;
+}
+
+.driver-popover.vp-onboarding-popover .driver-popover-navigation-btns {
+  gap: 0.5rem;
+}
+
+.driver-popover.vp-onboarding-popover .driver-popover-navigation-btns button + button {
+  margin-inline-start: 0;
+}
+
+.driver-popover.vp-onboarding-popover .driver-popover-footer-btn {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.5rem;
+  border: 1px solid #d5dde4;
+  background-color: #ffffff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #465865;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.driver-popover.vp-onboarding-popover .driver-popover-footer-btn:hover,
+.driver-popover.vp-onboarding-popover .driver-popover-footer-btn:focus-visible {
+  background-color: #f4f7f6;
+  border-color: #c5d0d8;
+  outline: none;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #94b8ad;
+}
+
+/* Primary = next / done (last nav button) */
+.driver-popover.vp-onboarding-popover .driver-popover-navigation-btns .driver-popover-footer-btn:last-child {
+  border-color: #2e6b56;
+  background-color: #397762;
+  color: #ffffff;
+}
+
+.driver-popover.vp-onboarding-popover .driver-popover-navigation-btns .driver-popover-footer-btn:last-child:hover,
+.driver-popover.vp-onboarding-popover
+  .driver-popover-navigation-btns
+  .driver-popover-footer-btn:last-child:focus-visible {
+  background-color: #2e6b56;
+  border-color: #245949;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #94b8ad;
+}
+
+.driver-popover.vp-onboarding-popover .driver-popover-arrow {
+  border-width: 6px;
+}
+
+@media (max-width: 1023px) {
+  .driver-popover.vp-onboarding-popover {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 1rem 1rem 0.875rem;
+  }
+
+  .driver-popover.vp-onboarding-popover--docked {
+    inset: auto 0.75rem max(0.75rem, env(safe-area-inset-bottom, 0px)) !important;
+    width: auto !important;
+    max-width: none !important;
+    transform: none !important;
+  }
+
+  .driver-popover.vp-onboarding-popover--docked .driver-popover-arrow {
+    display: none;
+  }
+
+  .driver-popover.vp-onboarding-popover .driver-popover-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.625rem;
+  }
+
+  .driver-popover.vp-onboarding-popover .driver-popover-progress-text {
+    order: -1;
+    width: 100%;
+    text-align: center;
+  }
+
+  .driver-popover.vp-onboarding-popover .driver-popover-navigation-btns {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .driver-popover.vp-onboarding-popover .driver-popover-navigation-btns .driver-popover-footer-btn {
+    flex: 1 1 0;
+    min-height: 2.75rem;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .driver-active .driver-active-element-raised {
+    --driver-raised-highlight-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .driver-fade .driver-popover {
+    animation: none;
+  }
+}

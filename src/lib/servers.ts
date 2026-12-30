@@ -34,6 +34,48 @@ export function registryApiUrl(): string {
   return envUrl("VITE_VOICE_API_URL") || envUrl("VITE_CHANDRA_API_URL");
 }
 
+/** Vite proxies /api and /dialout to VITE_VOICE_API_URL in dev — avoid cross-origin ngrok. */
+export function isDevVoiceProxyEnabled(): boolean {
+  return Boolean(import.meta.env.DEV && registryApiUrl());
+}
+
+/**
+ * Base URL for browser fetch calls to the voice API.
+ * In dev with VITE_VOICE_API_URL set, returns "" so requests stay same-origin via Vite proxy.
+ */
+export function browserVoiceApiBase(absoluteApiUrl?: string | null): string | null {
+  const registry = registryApiUrl();
+  if (!absoluteApiUrl?.trim() && !registry) {
+    return null;
+  }
+  if (isDevVoiceProxyEnabled()) {
+    return "";
+  }
+  const base = (absoluteApiUrl?.trim().replace(/\/$/, "") || registry).trim();
+  return base || null;
+}
+
+/** Map voice-API absolute URLs to same-origin paths when the Vite dev proxy is active. */
+export function browserVoiceApiUrl(absoluteUrl: string): string {
+  if (!isDevVoiceProxyEnabled()) {
+    return absoluteUrl;
+  }
+  const registry = registryApiUrl();
+  try {
+    const parsed = new URL(absoluteUrl);
+    const registryHost = registry ? new URL(registry).host : "";
+    const isVoiceApi =
+      (registryHost && parsed.host === registryHost) ||
+      parsed.pathname.startsWith("/api/") ||
+      parsed.pathname === "/dialout";
+    if (isVoiceApi) {
+      return `${parsed.pathname}${parsed.search}`;
+    }
+  } catch {
+  }
+  return absoluteUrl;
+}
+
 function asBool(value: unknown, fallback: boolean): boolean {
   if (typeof value === "boolean") return value;
   if (typeof value === "string") {
@@ -63,11 +105,11 @@ function normalizeServer(raw: unknown): VoiceServerConfig | null {
 }
 
 export async function fetchVoiceServers(): Promise<VoiceServerConfig[]> {
-  const base = registryApiUrl();
-  if (!base) {
+  const fetchBase = browserVoiceApiBase(registryApiUrl());
+  if (fetchBase === null) {
     throw new Error("Set VITE_VOICE_API_URL to the voice server that serves /api/servers");
   }
-  const res = await fetch(`${base}/api/servers`, { headers: voiceApiHeaders() });
+  const res = await fetch(`${fetchBase}/api/servers`, { headers: voiceApiHeaders() });
   if (!res.ok) {
     throw new Error(`GET /api/servers failed (${res.status})`);
   }
@@ -122,14 +164,17 @@ export function filterCallsByScope(
 export function apiBaseForAgentSlug(
   slug: string | null | undefined,
   servers: VoiceServerConfig[] = getVoiceServers()
-): string {
+): string | null {
+  let absolute: string | null = null;
   if (!slug) {
     const dialable = servers.find((s) => s.supportsDialout && s.apiUrl);
-    return dialable?.apiUrl || servers.find((s) => s.apiUrl)?.apiUrl || registryApiUrl();
+    absolute =
+      dialable?.apiUrl || servers.find((s) => s.apiUrl)?.apiUrl || registryApiUrl() || null;
+  } else {
+    const match = servers.find((s) => s.agentSlug === slug || s.id === slug);
+    absolute = match?.apiUrl || registryApiUrl() || null;
   }
-  const match = servers.find((s) => s.agentSlug === slug || s.id === slug);
-  if (match?.apiUrl) return match.apiUrl;
-  return registryApiUrl();
+  return browserVoiceApiBase(absolute);
 }
 
 export function isInboundCall(

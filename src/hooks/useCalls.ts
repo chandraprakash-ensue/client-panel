@@ -3,7 +3,7 @@ import { supabase, type VoiceCall } from "../lib/supabase";
 import { apiBaseForAgentSlug } from "../lib/servers";
 import { dialoutHeaders } from "../lib/voiceApi";
 
-export function useCalls(days = 7) {
+export function useCalls(days = 7, enabled = true) {
   const [calls, setCalls] = useState<VoiceCall[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +34,7 @@ export function useCalls(days = 7) {
   }, [days]);
 
   useEffect(() => {
+    if (!enabled) return;
     void load();
     const client = supabase;
     if (!client) return;
@@ -53,9 +54,9 @@ export function useCalls(days = 7) {
       window.clearTimeout(timer);
       void client.removeChannel(channel);
     };
-  }, [load]);
+  }, [load, enabled]);
 
-  return { calls, loading, error, refresh: load };
+  return { calls, loading: enabled && loading, error, refresh: load };
 }
 
 async function deleteViaServerApi(
@@ -63,7 +64,7 @@ async function deleteViaServerApi(
   agentSlug?: string | null
 ): Promise<string | null> {
   const base = apiBaseForAgentSlug(agentSlug);
-  if (!base) return "No API URL for this server";
+  if (base === null) return "No API URL for this server";
   try {
     const res = await fetch(`${base}/api/calls/${encodeURIComponent(callId)}`, {
       method: "DELETE",

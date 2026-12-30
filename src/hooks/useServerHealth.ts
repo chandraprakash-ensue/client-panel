@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useServerScope } from "../context/ServerScopeContext";
+import { browserVoiceApiBase } from "../lib/servers";
 import { voiceApiHeaders } from "../lib/voiceApi";
 
 export type HealthStatus = "online" | "offline" | "checking";
@@ -106,7 +107,8 @@ export function useServerHealthInfo() {
     try {
       await Promise.all(
         servers.map(async (server) => {
-          if (!server.apiUrl) {
+          const fetchBase = browserVoiceApiBase(server.apiUrl);
+          if (fetchBase === null) {
             setEntries((prev) => ({
               ...prev,
               [server.id]: {
@@ -117,7 +119,7 @@ export function useServerHealthInfo() {
             return;
           }
           try {
-            const res = await fetch(`${server.apiUrl}/health`, {
+            const res = await fetch(`${fetchBase}/health`, {
               headers: voiceApiHeaders(),
               signal: AbortSignal.timeout(4000),
             });

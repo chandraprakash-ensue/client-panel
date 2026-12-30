@@ -99,8 +99,9 @@ export function ServerScopeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (serversLoading || servers.length === 0) return;
-    if (scope === "all" || servers.some((s) => s.id === scope)) return;
-    setScope(servers[0].id);
+    if (scope !== "all" && servers.some((s) => s.id === scope)) return;
+    const preferred = servers.find((s) => s.supportsDialout) ?? servers[0];
+    if (preferred) setScope(preferred.id);
   }, [servers, serversLoading, scope, setScope]);
 
   const value = useMemo(

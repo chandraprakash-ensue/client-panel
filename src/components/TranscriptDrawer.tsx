@@ -4,6 +4,7 @@ import { TranscriptMessage } from "./TranscriptMessage";
 import { formatMs } from "../lib/format";
 import { displayCallPhone } from "../lib/servers";
 import { transcriptLinesForUi } from "../lib/transcriptDisplay";
+import { TranscriptLinesSkeleton } from "./loading-skeletons";
 
 export function TranscriptDrawer({
   call,
@@ -14,10 +15,15 @@ export function TranscriptDrawer({
 }) {
   const [lines, setLines] = useState<TranscriptLine[]>([]);
   const [turns, setTurns] = useState<VoiceCallTurn[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const client = supabase;
-    if (!client) return;
+    if (!client) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
     void (async () => {
       const [{ data: t1 }, { data: t2 }] = await Promise.all([
         client
@@ -33,6 +39,7 @@ export function TranscriptDrawer({
       ]);
       setLines((t1 as TranscriptLine[]) ?? []);
       setTurns((t2 as VoiceCallTurn[]) ?? []);
+      setLoading(false);
     })();
   }, [call.id]);
 
@@ -60,10 +67,11 @@ export function TranscriptDrawer({
           </button>
         </div>
         <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/50 p-4 dark:bg-slate-950/60">
-          {displayLines.map((line) => (
+          {loading ? <TranscriptLinesSkeleton lines={5} /> : null}
+          {!loading && displayLines.map((line) => (
             <TranscriptMessage key={line.id} line={line} />
           ))}
-          {!displayLines.length ? (
+          {!loading && !displayLines.length ? (
             <p className="text-sm text-slate-500 dark:text-slate-400">No transcript lines stored for this call.</p>
           ) : null}
         </div>

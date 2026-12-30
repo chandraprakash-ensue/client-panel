@@ -1,12 +1,16 @@
 import { useMemo } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import { IconMenu } from "../../lib/icons";
-import { ServerSelect } from "../ServerSelect";
-import { ThemeToggle } from "./ThemeToggle";
 import { UserMenu } from "./UserMenu";
 
 const routes: Record<string, { title: string; crumb: string }> = {
   "/": { title: "Dashboard", crumb: "Dashboard" },
+  "/accounts": { title: "Accounts", crumb: "Accounts" },
+  "/plans": { title: "Plans", crumb: "Plans" },
+  "/plan": { title: "Plan & usage", crumb: "Plan" },
+  "/agents": { title: "Voice agents", crumb: "Agents" },
+  "/agents/new": { title: "Create AI agent", crumb: "New agent" },
   "/call-logs": { title: "Call Logs", crumb: "Call Logs" },
   "/recordings": { title: "Recordings", crumb: "Recordings" },
 };
@@ -17,28 +21,30 @@ type Props = {
 
 export function Navbar({ onOpenMobileNav }: Props) {
   const { pathname } = useLocation();
-  const meta = useMemo(
-    () => routes[pathname] ?? { title: "Voice Agent", crumb: "Home" },
-    [pathname]
-  );
+  const { user } = useAuth();
+  const meta = useMemo(() => {
+    if (routes[pathname]) return routes[pathname];
+    if (/^\/agents\/[^/]+\/edit$/.test(pathname)) {
+      return { title: "Edit agent", crumb: "Edit" };
+    }
+    return { title: "Voice Platform", crumb: "Home" };
+  }, [pathname]);
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 lg:px-6">
+    <header className="app-navbar sticky top-0 z-40 flex h-16 shrink-0 items-center justify-between gap-4 px-4 lg:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
-          className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden dark:text-slate-300 dark:hover:bg-slate-800"
+          className="app-button--ghost p-2 md:hidden"
           onClick={onOpenMobileNav}
           aria-label="Open navigation menu"
         >
           <IconMenu className="h-5 w-5" />
         </button>
         <div className="min-w-0">
-          <h1 className="truncate text-lg font-semibold text-slate-900 dark:text-white">
-            {meta.title}
-          </h1>
-          <nav aria-label="Breadcrumb" className="text-xs text-slate-500 dark:text-slate-400">
-            <Link to="/" className="hover:text-slate-700 dark:hover:text-slate-200">
+          <h1 className="truncate text-lg font-semibold text-[#1f2933]">{meta.title}</h1>
+          <nav aria-label="Breadcrumb" className="text-xs text-[#6b7280]">
+            <Link to="/" className="hover:text-[#1f2933]">
               Home
             </Link>
             <span className="mx-1">/</span>
@@ -47,8 +53,11 @@ export function Navbar({ onOpenMobileNav }: Props) {
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-3">
-        <ServerSelect />
-        <ThemeToggle />
+        {user?.role === "tenant_admin" && user.tenantName ? (
+          <span className="app-subtle hidden rounded-full px-3 py-1 text-xs font-medium text-[#374151] lg:inline">
+            {user.tenantName}
+          </span>
+        ) : null}
         <UserMenu />
       </div>
     </header>

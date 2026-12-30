@@ -1,12 +1,16 @@
 import { CallLogsTable } from "../components/CallLogsTable";
+import { PageIntro } from "../components/PageIntro";
 import { useScopedCalls } from "../context/ServerScopeContext";
 
 export function CallLogsPage() {
   const { calls, loading, refresh } = useScopedCalls(30);
   return (
-    <div className="space-y-4">
-      {loading ? <p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p> : null}
-      <CallLogsTable calls={calls} variant="full" title="Call logs" onRefresh={refresh} />
+    <div className="space-y-6">
+      <PageIntro
+        title="Call logs"
+        description="Search and filter outbound and inbound calls for your workspace. Data syncs from your connected voice server when configured."
+      />
+      <CallLogsTable calls={calls} variant="full" title="All calls" loading={loading} onRefresh={refresh} />
     </div>
   );
 }
