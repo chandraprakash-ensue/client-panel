@@ -4,22 +4,20 @@ export type CallDatePreset = "all" | "1" | "7" | "30";
 
 const MS_PER_DAY = 86_400_000;
 
-/** Rolling window end = now; bounds sent as ISO-8601 UTC date-times. */
+/** The API includes both UTC calendar dates, including today. */
+export function callDatesForDays(days: number) {
+  const today = new Date();
+  const firstDay = new Date(today.getTime() - (days - 1) * MS_PER_DAY);
+  return {
+    fromDate: firstDay.toISOString().slice(0, 10),
+    toDate: today.toISOString().slice(0, 10),
+  };
+}
+
 export function callListDatesFromPreset(
   preset: CallDatePreset,
 ): { fromDate?: string; toDate?: string } {
-  if (preset === "all") return {};
-  const days = Number(preset);
-  const toDate = new Date().toISOString();
-  const fromDate = new Date(Date.now() - days * MS_PER_DAY).toISOString();
-  return { fromDate, toDate };
-}
-
-/** Legacy client filter: minimum call.timestamp (ms) for the same rolling window. */
-export function legacyCallTimeCutoffFromPreset(preset: CallDatePreset): number | null {
-  if (preset === "all") return null;
-  const days = Number(preset);
-  return Date.now() - days * MS_PER_DAY;
+  return preset === "all" ? {} : callDatesForDays(Number(preset));
 }
 
 export function mapUiDirectionToApi(

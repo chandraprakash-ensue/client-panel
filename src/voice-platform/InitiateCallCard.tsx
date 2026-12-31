@@ -1,6 +1,9 @@
 import { Phone, PhoneCall } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { parseBatchCsv } from "../lib/batchCsv";
+import { useBulkEnabledQuery, useCreateBatchMutation } from "../store/batchApi";
+import { minorUnits, decimalAmount } from "../lib/walletMoney";
 import { useAuth } from "../context/AuthContext";
 import { authServiceConfigured } from "../lib/authApiConfig";
 import {
@@ -61,6 +64,12 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
   const [customer, setCustomer] = useState("");
   const [company, setCompany] = useState("");
   const [bulkText, setBulkText] = useState("");
+  const [budget, setBudget] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const navigate = useNavigate();
+  const {currentData: bulkEnabled} = useBulkEnabledQuery(undefined, {skip: !liveAuth || user?.tenantStatus !== "ACTIVE"});
+  const [createBatch] = useCreateBatchMutation();
+  const batchKey = useRef({payload: "", key: ""});
   const [agentId, setAgentId] = useState("");
 
   const { data: agentsPage, isLoading: agentsLoading } = useListMyAgentsQuery(
@@ -116,6 +125,10 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
 
   const phoneError = phone.trim() ? e164Error(phone) : null;
   const bulkPreview = useMemo(() => parseBulkCsv(bulkText), [bulkText]);
+  const batch = useMemo(() => parseBatchCsv(bulkText), [bulkText]);
+  const maximum = (funds?.maxCallCostMinor ?? 0) * batch.targets.length;
+  const cap = funds?.currency && Number.isSafeInteger(maximum) ? decimalAmount(maximum, funds.currency) : "";
+  const serverBatch = liveAuth && mode === "bulk";
 
   const needsPublishedAgent = liveAuth && !agentsLoading && publishedAgents.length === 0;
   const submitDisabled =
@@ -125,6 +138,7 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
     busy ||
     needsPublishedAgent ||
     (liveAuth && !agentId) ||
+    (serverBatch && (!bulkEnabled || !confirmed || !batch.targets.length || !!batch.errors.length)) ||
     (mode === "single" && Boolean(phoneError));
 
   async function dialRow(row: BulkDialRow, options?: { stableSingleIdempotency?: boolean }) {
@@ -191,6 +205,21 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
         setCustomer("");
         setCompany("");
       } else {
+        if (liveAuth) {
+          if (!bulkEnabled || !confirmed || batch.errors.length || !batch.targets.length ||
+              !funds?.currency || !funds.ratePerMinuteMinor || !funds.maxCallSeconds || !funds.maxCallCostMinor) return;
+          const maxSpendMinor = minorUnits(budget || cap, funds.currency, Number.MAX_SAFE_INTEGER);
+          if (maxSpendMinor < funds.maxCallCostMinor) throw new Error("Set a budget that covers at least one hold.");
+          const body = {agentId, currency: funds.currency, maxSpendMinor, targets: batch.targets,
+            expectedRatePerMinuteMinor: funds.ratePerMinuteMinor, expectedMaxCallSeconds: funds.maxCallSeconds};
+          const payload = JSON.stringify(body);
+          if (batchKey.current.payload !== payload) batchKey.current = {payload, key: createCallIdempotencyKey()};
+          const result = await createBatch({body, key: batchKey.current.key}).unwrap();
+          setBulkText("");
+          setConfirmed(false);
+          navigate("/call-batches/" + result.batchId);
+          return;
+        }
         if (bulkPreview.errors.length) throw new Error(bulkPreview.errors[0]);
         if (!bulkPreview.rows.length) throw new Error("Add at least one valid phone number.");
         let lastLabel = "";
@@ -207,7 +236,7 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
       await onSuccess();
     } catch (err) {
       setError(
-        liveAuth
+        liveAuth && !(err instanceof Error)
           ? getCallApiErrorMessage(err)
           : err instanceof Error
             ? err.message
@@ -245,6 +274,7 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
               value={agentId || "none"}
               onValueChange={(v) => {
                 if (v !== "none") setAgentId(v);
+                setConfirmed(false);
               }}
               options={
                 agentOptions.length
@@ -255,13 +285,14 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
           </FieldLabel>
         ) : null}
         <div className="flex w-full rounded-lg bg-[#edf2f3] p-1" role="group" aria-label="Call mode">
-          {(liveAuth ? ["single"] as const : ["single", "bulk"] as const).map((item) => (
+          {(liveAuth && !bulkEnabled ? ["single"] as const : ["single", "bulk"] as const).map((item) => (
             <button
               type="button"
               key={item}
               aria-pressed={item === mode}
               onClick={() => {
                 setMode(item);
+                setConfirmed(false);
                 setError("");
               }}
               className={`${btn} flex-1 px-2 sm:flex-none sm:px-3.5 ${item === mode ? "bg-white shadow-sm" : "text-[#526371]"}`}
@@ -312,11 +343,35 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
             <textarea
               className={`${field} min-h-28 font-mono text-xs`}
               value={bulkText}
-              onChange={(e) => setBulkText(e.target.value)}
+              onChange={(e) => { setBulkText(e.target.value); setConfirmed(false); }}
               placeholder={"+14155550128, Jane, Northwind\n+14155550200, John, Relay"}
             />
           </FieldLabel>
         )}
+        {serverBatch && <>
+          <FieldLabel text="Upload CSV">
+            <input type="file" accept=".csv,text/csv" disabled={busy} onChange={async event => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              if (file.size > 128000) { setError("Use a CSV under 128 KB."); return; }
+              setBulkText(await file.text());
+              setConfirmed(false);
+              setError("");
+            }}/>
+          </FieldLabel>
+          {batch.errors.slice(0, 5).map(message => <FieldAlert key={message}>{message}</FieldAlert>)}
+          {funds?.currency && batch.targets.length > 0 && <>
+            <p className={muted}>{batch.targets.length} destinations · Maximum {formatWalletAmount(maximum, funds.currency)}</p>
+            <FieldLabel text={"Spending limit (" + funds.currency + ")"}>
+              <input className={field} inputMode="decimal" value={budget} placeholder={cap}
+                onChange={event => { setBudget(event.target.value); setConfirmed(false); }}/>
+            </FieldLabel>
+            <label className="flex gap-2 text-sm">
+              <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/>
+              I have permission to call these numbers and approve this spending limit.
+            </label>
+          </>}
+        </>}
         {error ? <FieldAlert>{error}</FieldAlert> : null}
         {!canCall ? (
           <div
@@ -376,7 +431,7 @@ export function InitiateCallCard({ notify, onSuccess }: Props) {
               : "Dialing numbers…"
             : mode === "single"
               ? "Start call"
-              : "Dial all numbers"}
+              : liveAuth ? "Queue batch" : "Dial all numbers"}
         </button>
       </form>
     </section>

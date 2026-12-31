@@ -34,7 +34,7 @@ const requestApi = fetchBaseQuery({
 
 export const authApi = createApi({
   reducerPath: "authApi",
-  tagTypes: ["Agent", "AdminTenant", "Call", "WalletPricing", "AdminWallet", "Plan", "Wallet", "Purchase"],
+  tagTypes: ["Agent", "AdminTenant", "Call", "WalletPricing", "AdminWallet", "Plan", "Wallet", "Purchase", "Batch"],
   baseQuery: (arg: string | import("@reduxjs/toolkit/query").FetchArgs, api, extraOptions) => {
     const request = typeof arg === "string" ? {url: arg} : arg;
     const credentials = authRequestUsesCookieSession(api.endpoint, request.url) ? "include" : "omit";
