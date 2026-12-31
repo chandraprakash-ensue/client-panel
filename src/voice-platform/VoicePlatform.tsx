@@ -39,6 +39,7 @@ import { CreditPlans } from "./CreditPlans";
 import { VerificationSteps } from "./VerificationSteps";
 import { AdminTenantWallet, TenantWallet } from "./WalletSettingsPage";
 import { formatWalletAmount } from "../lib/walletMoney";
+import { useBulkEnabledQuery } from "../store/batchApi";
 import { useWalletBalanceQuery } from "../store/walletApi";
 import { VpDataError } from "./VpDataError";
 import { authServiceConfigured } from "../lib/authApiConfig";
@@ -85,7 +86,7 @@ import {
 } from "../lib/callHistoryMappers";
 import {
   callListDatesFromPreset,
-  legacyCallTimeCutoffFromPreset,
+  callDatesForDays,
   mapUiDirectionToApi,
   type CallDatePreset,
 } from "../lib/callHistoryFilters";
@@ -175,7 +176,7 @@ const active = (c: Call) => c.status === "In progress" || c.status === "Ringing"
 
 const FILTER_ALL = "all";
 const dashboardRangeOptions = [
-  { value: "1", label: "Last 24 hours" },
+  { value: "1", label: "Today (UTC)" },
   { value: "7", label: "Last 7 days" },
   { value: "30", label: "Last 30 days" },
 ];
@@ -213,6 +214,7 @@ const navItems = [
   { to: "/agents", title: "Agents", icon: AudioLines, role: "tenant", onboarding: "nav-agents" },
   { to: "/plan", title: authServiceConfigured() ? "Wallet" : "Plan & usage", icon: CreditCard, role: "tenant", onboarding: "nav-plan" },
   { to: "/call-logs", title: "Call Logs", icon: Phone, onboarding: "nav-calls" },
+  { to: "/call-batches", title: "Call batches", icon: Phone, onboarding: "nav-batches" },
   { to: "/recordings", title: "Recordings", icon: FileAudio, onboarding: "nav-recordings" },
 ];
 
@@ -305,13 +307,14 @@ export function VoicePlatformShell() {
   const [tourReplayToken, setTourReplayToken] = useState(0);
   const workspaceAccess = getWorkspaceAccess(user);
   const walletLocked = workspaceAccess.level !== "full";
+  const {currentData: bulkEnabled} = useBulkEnabledQuery(undefined, {skip: !authServiceConfigured() || role === "admin" || user?.tenantStatus !== "ACTIVE"});
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const studio = pathname.startsWith("/agents/");
   const tenantAgentsRoute = /^\/accounts\/[^/]+\/agents\/?$/.test(pathname);
   const section = tenantAgentsRoute
     ? { to: pathname, title: "Tenant agents", icon: AudioLines }
-    : navItems.find((item) => item.to === pathname || (studio && item.to === "/agents") || (pathname.startsWith("/plan/") && item.to === "/plan"));
+    : navItems.find((item) => item.to === pathname || (studio && item.to === "/agents") || (pathname.startsWith("/plan/") && item.to === "/plan") || (pathname.startsWith("/call-batches/") && item.to === "/call-batches"));
   const { plans, calls } = useStore();
   const currentPlan = plans.find((v) => v.id === "growth");
   const live = authServiceConfigured();
@@ -358,7 +361,7 @@ export function VoicePlatformShell() {
         <VpSidebarReveal hidden={compact} className={`${kicker} vp-sidebar-reveal--block mb-2 px-2.5`}>
           Workspace
         </VpSidebarReveal>
-        {navItems.filter(n => !n.role || n.role === role).map(({ to, title, icon: Icon, onboarding }) => (
+        {navItems.filter(n => (!n.role || n.role === role) && (n.to !== "/call-batches" || (authServiceConfigured() && (role === "admin" || bulkEnabled)))).map(({ to, title, icon: Icon, onboarding }) => (
           <NavLink key={to} to={to} end={to === "/"} title={compact ? title : undefined} aria-label={title} onClick={() => setMobile(false)}
             data-onboarding={onboarding}
             className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium motion-safe:transition-colors motion-safe:duration-200 ${compact ? "justify-center" : ""} ${isActive ? "bg-[#e4f0ec] text-[#214c41]" : "text-[#465865] hover:bg-[#f0f4f4]"}`}>
@@ -708,7 +711,7 @@ export function VoicePlatformDashboard() {
   const [days, setDays] = useState(7);
   const [livePick, setLivePick] = useState("");
   const liveTenant = liveAuth && role === "tenant" && user?.tenantStatus === "ACTIVE";
-  const fromDate = useMemo(() => new Date(Date.now() - days * 86_400_000).toISOString(), [days]);
+  const fromDate = useMemo(() => callDatesForDays(days).fromDate, [days]);
   const options = {skip: !liveTenant, pollingInterval: 5000, skipPollingIfUnfocused: true};
   const recent = useListCallsQuery({fromDate, size: 20}, options);
   const summary = useGetCallsSummaryQuery({fromDate}, options);
@@ -716,7 +719,7 @@ export function VoicePlatformDashboard() {
   const all = liveAuth
     ? (recent.currentData?.content ?? []).map(entry => mapCallEntryToCall(entry))
     : scoped(calls, role);
-  const period = liveAuth ? all : all.filter((c) => c.time >= Date.now() - days * 86_400_000);
+  const period = liveAuth ? all : all.filter((c) => c.time >= Date.parse(fromDate));
   const done = period.filter((c) => c.status === "Completed");
   const average = (key: "duration" | "response" | "latency") => done.length ? done.reduce((sum, c) => sum + c[key], 0) / done.length : 0;
   const live = all.filter(c => active(c) || c.status === "Connected" || c.status === "Queued");
@@ -838,7 +841,7 @@ export function VoicePlatformDashboard() {
       <Link to="/plan" className={secondary}>View organisation review and wallet</Link>}
     {liveAdminDashboard ? <Link className={secondary} to="/call-logs">View calls by tenant</Link> : <>
     <section className="mb-6" aria-label="Call performance">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-semibold tracking-tight">Call performance</h2><span className={muted}>{days === 1 ? "Last 24 hours" : `Last ${days} days`}</span></div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-semibold tracking-tight">Call performance</h2><span className={muted}>{days === 1 ? "Today (UTC)" : `Last ${days} days`}</span></div>
       {callsLoading || recent.isLoading || summary.isLoading ? (
         <VpMetricCardsSkeleton />
       ) : (
@@ -1299,10 +1302,7 @@ export function VoicePlatformCallHistory({ recordings = false }: { recordings?: 
     () => callListDatesFromPreset(datePreset),
     [datePreset],
   );
-  const legacyTimeCutoff = useMemo(
-    () => legacyCallTimeCutoffFromPreset(datePreset),
-    [datePreset],
-  );
+  const legacyTimeCutoff = listDateParams.fromDate ? Date.parse(listDateParams.fromDate) : null;
 
   const { data: adminTenantsPage, isLoading: adminTenantsLoading } = useListAdminTenantsQuery(
     { page: 0, size: 100 },
@@ -1632,7 +1632,7 @@ export function VoicePlatformCallHistory({ recordings = false }: { recordings?: 
       </div>
     </div>
     {datePreset !== "all" ? (
-      <p className={`${muted} mb-3 text-xs`}>Date range uses a rolling window through now (UTC).</p>
+      <p className={`${muted} mb-3 text-xs`}>Date range includes today and uses UTC calendar days.</p>
     ) : null}
     {apiCallsActive && recordings && recordingFiltersActive ? (
       <p className={`${muted} mb-3 text-xs`}>
@@ -2437,7 +2437,7 @@ function AgentTableRowActions({
 }
 
 function AgentCallCount({agentId}: {agentId: string}) {
-  const fromDate = useMemo(() => new Date(Date.now() - 7 * 86_400_000).toISOString(), []);
+  const fromDate = useMemo(() => callDatesForDays(7).fromDate, []);
   const {data} = useGetCallsSummaryQuery({agentId, fromDate});
   return <>{data?.totalCalls ?? "—"}</>;
 }
